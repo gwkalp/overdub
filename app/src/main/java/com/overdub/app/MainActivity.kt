@@ -9,13 +9,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.overdub.app.ui.MainScreen
+import com.overdub.app.ui.OverdubTheme
 import com.overdub.app.ui.SettingsScreen
 import java.io.File
 
@@ -25,9 +25,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                App()
-            }
+            OverdubTheme { App() }
         }
     }
 
@@ -44,6 +42,9 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun App() {
         val tracks by vm.tracks.collectAsStateWithLifecycle()
+        val peaks by vm.peaks.collectAsStateWithLifecycle()
+        val durations by vm.durationsMs.collectAsStateWithLifecycle()
+        val selected by vm.selected.collectAsStateWithLifecycle()
         val mode by vm.mode.collectAsStateWithLifecycle()
         val pos by vm.positionMs.collectAsStateWithLifecycle()
         val bt by vm.btMode.collectAsStateWithLifecycle()
@@ -54,6 +55,12 @@ class MainActivity : ComponentActivity() {
         var pendingAfterPermission by remember { mutableStateOf<(() -> Unit)?>(null) }
 
         LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+        LaunchedEffect(Unit) { vm.shareFile.collect { share(it) } }
+        val keepOn = mode == Mode.Recording || mode == Mode.Playing || mode is Mode.Exporting || mode == Mode.Calibrating
+        LaunchedEffect(keepOn) {
+            if (keepOn) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
         val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) pendingAfterPermission?.invoke()
@@ -79,16 +86,17 @@ class MainActivity : ComponentActivity() {
             )
         } else {
             MainScreen(
-                tracks = tracks, mode = mode, positionMs = pos, btMode = bt, snackbar = snackbar,
+                tracks = tracks, peaks = peaks, durationsMs = durations, selectedId = selected,
+                mode = mode, positionMs = pos, btMode = bt, snackbar = snackbar,
                 onPlay = vm::play,
                 onRecord = { withMic { vm.record() } },
                 onStop = vm::stop,
                 onBtMode = vm::setBtMode,
                 onSettings = { showSettings = true },
                 onImport = { pickFile.launch(arrayOf("audio/*")) },
-                onShare = { vm.export(::share) },
-                onVolume = vm::setVolume, onPan = vm::setPan,
-                onMute = vm::toggleMute, onDelete = vm::delete,
+                onShare = vm::export,
+                onSelect = vm::select, onMute = vm::toggleMute, onRename = vm::rename, onDelete = vm::delete,
+                onVolume = vm::setVolume, onPan = vm::setPan, onEq = vm::setEq, onReverb = vm::setReverb,
             )
         }
     }

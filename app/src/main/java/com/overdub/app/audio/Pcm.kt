@@ -15,15 +15,25 @@ class PcmData(val sampleRate: Int, val channels: Int, val samples: ShortArray) {
 
 fun writeWav(file: File, pcm: PcmData) {
     val dataLen = pcm.samples.size * 2
-    val bb = ByteBuffer.allocate(44 + dataLen).order(ByteOrder.LITTLE_ENDIAN)
-    bb.put("RIFF".toByteArray()).putInt(36 + dataLen).put("WAVE".toByteArray())
-    bb.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(pcm.channels.toShort())
-    bb.putInt(pcm.sampleRate).putInt(pcm.sampleRate * pcm.channels * 2)
-    bb.putShort((pcm.channels * 2).toShort()).putShort(16)
-    bb.put("data".toByteArray()).putInt(dataLen)
-    bb.asShortBuffer().put(pcm.samples)
+    val hdr = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
+    hdr.put("RIFF".toByteArray()).putInt(36 + dataLen).put("WAVE".toByteArray())
+    hdr.put("fmt ".toByteArray()).putInt(16).putShort(1).putShort(pcm.channels.toShort())
+    hdr.putInt(pcm.sampleRate).putInt(pcm.sampleRate * pcm.channels * 2)
+    hdr.putShort((pcm.channels * 2).toShort()).putShort(16)
+    hdr.put("data".toByteArray()).putInt(dataLen)
     file.parentFile?.mkdirs()
-    file.writeBytes(bb.array())
+    file.outputStream().buffered(1 shl 16).use { os ->
+        os.write(hdr.array())
+        val chunk = ByteBuffer.allocate(1 shl 16).order(ByteOrder.LITTLE_ENDIAN)
+        var i = 0
+        while (i < pcm.samples.size) {
+            val n = minOf(chunk.capacity() / 2, pcm.samples.size - i)
+            chunk.clear()
+            chunk.asShortBuffer().put(pcm.samples, i, n)
+            os.write(chunk.array(), 0, n * 2)
+            i += n
+        }
+    }
 }
 
 fun readWav(file: File): PcmData {

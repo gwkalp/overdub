@@ -1,24 +1,24 @@
 package com.overdub.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.overdub.app.Mode
 import com.overdub.app.data.Track
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(
     tracks: List<Track>,
+    peaks: Map<String, FloatArray>,
+    durationsMs: Map<String, Long>,
+    selectedId: String?,
     mode: Mode,
     positionMs: Long,
     btMode: Boolean,
@@ -30,133 +30,103 @@ fun MainScreen(
     onSettings: () -> Unit,
     onImport: () -> Unit,
     onShare: () -> Unit,
+    onSelect: (String) -> Unit,
+    onMute: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
     onVolume: (String, Float) -> Unit,
     onPan: (String, Float) -> Unit,
-    onMute: (String) -> Unit,
-    onDelete: (String) -> Unit,
+    onEq: (String, Int, Float) -> Unit,
+    onReverb: (String, Float) -> Unit,
 ) {
-    val idle = mode == Mode.Idle
+    val recording = mode == Mode.Recording
+    val longest = durationsMs.values.maxOrNull() ?: 0L
+    // Timeline length: longest take, grown to follow an ongoing recording, with 10% headroom.
+    val totalMs = (maxOf(longest, if (recording) positionMs else 0L) * 11 / 10).coerceAtLeast(5_000L)
+    val showHead = mode == Mode.Playing || recording
+    val selected = tracks.firstOrNull { it.id == selectedId }
+    var renaming by remember { mutableStateOf<Track?>(null) }
+    var deleting by remember { mutableStateOf<Track?>(null) }
+
     Scaffold(
+        containerColor = Pal.bg,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text("Overdub") },
-                actions = {
-                    IconButton(onClick = onSettings, enabled = idle) {
-                        Icon(Icons.Default.Settings, "Ayarlar")
-                    }
-                },
+            Toolbar(
+                mode, positionMs, tracks.isNotEmpty(), btMode,
+                onPlay, onStop, onRecord, onBtMode, onImport, onShare, onSettings,
             )
         },
-        snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp), Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onImport, enabled = idle, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Add, null); Spacer(Modifier.width(6.dp)); Text("Dosya ekle")
-                }
-                Button(onClick = onShare, enabled = idle && tracks.isNotEmpty(), modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Default.Share, null); Spacer(Modifier.width(6.dp)); Text("Paylaş")
-                }
-            }
+            ChannelPanel(
+                selected,
+                onVolume = { v -> selected?.let { onVolume(it.id, v) } },
+                onPan = { v -> selected?.let { onPan(it.id, v) } },
+                onEq = { b, v -> selected?.let { onEq(it.id, b, v) } },
+                onReverb = { v -> selected?.let { onReverb(it.id, v) } },
+            )
         },
     ) { pad ->
-        Column(Modifier.padding(pad).fillMaxSize()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-            ) {
-                FilledTonalButton(onClick = onPlay, enabled = idle && tracks.isNotEmpty()) {
-                    Icon(Icons.Default.PlayArrow, "Çal")
-                }
-                Button(
-                    onClick = onRecord, enabled = idle,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F)),
-                ) { Icon(Icons.Default.FiberManualRecord, "Kaydet") }
-                FilledTonalButton(onClick = onStop, enabled = mode == Mode.Playing || mode == Mode.Recording) {
-                    Icon(Icons.Default.Stop, "Dur")
-                }
-                Text(formatTime(positionMs), style = MaterialTheme.typography.titleMedium)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("BT kulaklık", Modifier.weight(1f))
-                Switch(checked = btMode, onCheckedChange = onBtMode, enabled = idle)
-            }
-            StatusLine(mode)
-            if (tracks.isEmpty()) {
+        Box(Modifier.padding(pad).fillMaxSize().background(Pal.bg)) {
+            if (tracks.isEmpty() && !recording) {
                 Text(
-                    "Henüz kanal yok. Kaydet'e bas ya da dosya ekle.",
-                    Modifier.padding(24.dp), style = MaterialTheme.typography.bodyLarge,
+                    "Henüz kanal yok.\n● ile kayda başla ya da ＋ ile telefondan ses ekle.",
+                    color = Pal.text2, textAlign = TextAlign.Center,
+                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
-            }
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(tracks, key = { it.id }) { t ->
-                    TrackCard(t, idle, onVolume, onPan, onMute, onDelete)
+            } else {
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(tracks, key = { it.id }) { t ->
+                        TrackLane(
+                            track = t,
+                            peaks = peaks[t.id],
+                            trackMs = durationsMs[t.id] ?: 0L,
+                            totalMs = totalMs,
+                            playheadMs = if (showHead) positionMs else null,
+                            selected = t.id == selectedId,
+                            editable = mode == Mode.Idle,
+                            onSelect = { onSelect(t.id) },
+                            onMute = { onMute(t.id) },
+                            onRename = { renaming = t },
+                            onDelete = { deleting = t },
+                        )
+                    }
+                    if (recording) item(key = "rec") { RecordingLane(positionMs, totalMs) }
                 }
+            }
+            when (mode) {
+                is Mode.Exporting -> LinearProgressIndicator(
+                    progress = { mode.progress },
+                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
+                    color = Pal.region, trackColor = Pal.lane,
+                )
+                Mode.Busy -> LinearProgressIndicator(
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Pal.region, trackColor = Pal.lane,
+                )
+                else -> {}
             }
         }
     }
-}
 
-@Composable
-private fun StatusLine(mode: Mode) {
-    val text = when (mode) {
-        Mode.Recording -> "● Kaydediliyor…"
-        Mode.Calibrating -> "Kalibre ediliyor…"
-        Mode.Busy -> "İşleniyor…"
-        is Mode.Exporting -> "Dışa aktarılıyor… %${(mode.progress * 100).toInt()}"
-        else -> null
-    } ?: return
-    Column(Modifier.padding(horizontal = 12.dp)) {
-        Text(text, color = if (mode == Mode.Recording) Color(0xFFD32F2F) else Color.Unspecified)
-        if (mode is Mode.Exporting) LinearProgressIndicator(progress = { mode.progress }, Modifier.fillMaxWidth())
-    }
-}
-
-@Composable
-private fun TrackCard(
-    t: Track, idle: Boolean,
-    onVolume: (String, Float) -> Unit, onPan: (String, Float) -> Unit,
-    onMute: (String) -> Unit, onDelete: (String) -> Unit,
-) {
-    var confirm by remember { mutableStateOf(false) }
-    Card {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(t.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall)
-                IconButton(onClick = { onMute(t.id) }) {
-                    Icon(if (t.muted) Icons.Default.VolumeOff else Icons.Default.VolumeUp,
-                        if (t.muted) "Sesi aç" else "Sessize al")
-                }
-                IconButton(onClick = { confirm = true }, enabled = idle) {
-                    Icon(Icons.Default.Delete, "Sil")
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ses", Modifier.width(36.dp))
-                Slider(t.volume, { onVolume(t.id, it) }, valueRange = 0f..1.5f, modifier = Modifier.weight(1f))
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("L", Modifier.width(16.dp))
-                Slider(t.pan, { onPan(t.id, it) }, valueRange = -1f..1f, modifier = Modifier.weight(1f))
-                Text("R", Modifier.padding(start = 4.dp))
-            }
-        }
-    }
-    if (confirm) {
+    renaming?.let { t ->
+        var name by remember(t.id) { mutableStateOf(t.name) }
         AlertDialog(
-            onDismissRequest = { confirm = false },
-            title = { Text("Kanal silinsin mi?") },
-            text = { Text(t.name) },
-            confirmButton = { TextButton({ confirm = false; onDelete(t.id) }) { Text("Sil") } },
-            dismissButton = { TextButton({ confirm = false }) { Text("Vazgeç") } },
+            onDismissRequest = { renaming = null },
+            containerColor = Pal.header,
+            title = { Text("Yeniden adlandır") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton({ onRename(t.id, name); renaming = null }) { Text("Kaydet") } },
+            dismissButton = { TextButton({ renaming = null }) { Text("Vazgeç") } },
         )
     }
-}
-
-private fun formatTime(ms: Long): String {
-    val s = ms / 1000
-    return "%d:%02d".format(s / 60, s % 60)
+    deleting?.let { t ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            containerColor = Pal.header,
+            title = { Text("Kanal silinsin mi?") },
+            text = { Text("\"${t.name}\" kalıcı olarak silinecek.") },
+            confirmButton = { TextButton({ onDelete(t.id); deleting = null }) { Text("Sil", color = Pal.rec) } },
+            dismissButton = { TextButton({ deleting = null }) { Text("Vazgeç") } },
+        )
+    }
 }

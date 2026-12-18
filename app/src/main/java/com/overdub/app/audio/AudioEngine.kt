@@ -23,6 +23,7 @@ class AudioEngine {
     private var recThread: Thread? = null
     private var recorder: AudioRecord? = null
     private val recChunks = ArrayList<ShortArray>()
+    private val mixer = Mixer(SAMPLE_RATE)
 
     val isRunning: Boolean get() = running
 
@@ -42,6 +43,7 @@ class AudioEngine {
     private fun start(tracks: List<TrackMix>, record: Boolean, onEnd: (() -> Unit)?) {
         stop()
         mix = tracks
+        mixer.reset()
         _positionMs.value = 0
         val outMin = AudioTrack.getMinBufferSize(
             SAMPLE_RATE, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT
@@ -85,6 +87,7 @@ class AudioEngine {
                 val buf = ShortArray(BLOCK)
                 while (running) {
                     val n = rec.read(buf, 0, buf.size)
+                    if (n < 0) break
                     if (n > 0) synchronized(recChunks) { recChunks.add(buf.copyOf(n)) }
                 }
             }, "rec").apply { priority = Thread.MAX_PRIORITY; start() }
@@ -100,8 +103,8 @@ class AudioEngine {
                     val m = mix
                     val total = m.maxOfOrNull { it.pcm.frames } ?: 0
                     if (autoEnd && frame >= total) break
-                    mixInto(out, m, frame, BLOCK)
-                    track.write(out, 0, out.size, AudioTrack.WRITE_BLOCKING)
+                    mixer.render(out, m, frame, BLOCK)
+                    if (track.write(out, 0, out.size, AudioTrack.WRITE_BLOCKING) < 0) break
                     frame += BLOCK
                     _positionMs.value = frame * 1000L / SAMPLE_RATE
                 }

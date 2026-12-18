@@ -34,6 +34,8 @@ suspend fun exportM4a(tracks: List<TrackMix>, out: File, onProgress: (Float) -> 
         var frame = 0      // frames mixed
         var fed = 0L       // frames queued to the encoder
         var inDone = false
+        var stalls = 0
+        val mixer = Mixer(SAMPLE_RATE)
         try {
             while (true) {
                 if (!inDone) {
@@ -41,7 +43,7 @@ suspend fun exportM4a(tracks: List<TrackMix>, out: File, onProgress: (Float) -> 
                     if (ii >= 0) {
                         if (pcmPos == pcmLen && frame < totalFrames) {
                             val n = minOf(block, totalFrames - frame)
-                            mixInto(mixBuf, tracks, frame, n)
+                            mixer.render(mixBuf, tracks, frame, n)
                             for (i in 0 until n * 2) pcm[i] = (mixBuf[i] * 32767).toInt().toShort()
                             pcmPos = 0; pcmLen = n * 2
                             frame += n
@@ -63,6 +65,9 @@ suspend fun exportM4a(tracks: List<TrackMix>, out: File, onProgress: (Float) -> 
                     }
                 }
                 val oi = codec.dequeueOutputBuffer(info, 10_000)
+                if (oi == MediaCodec.INFO_TRY_AGAIN_LATER && inDone) {
+                    if (++stalls > 300) throw IllegalStateException("kodlayıcı yanıt vermiyor")
+                } else stalls = 0
                 if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     muxTrack = muxer.addTrack(codec.outputFormat)
                     muxer.start()
@@ -76,9 +81,9 @@ suspend fun exportM4a(tracks: List<TrackMix>, out: File, onProgress: (Float) -> 
                 }
             }
         } finally {
-            codec.stop(); codec.release()
-            if (muxTrack >= 0) muxer.stop()
-            muxer.release()
+            runCatching { codec.stop() }; runCatching { codec.release() }
+            if (muxTrack >= 0) runCatching { muxer.stop() }
+            runCatching { muxer.release() }
         }
         out
     }

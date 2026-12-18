@@ -28,17 +28,20 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Pal.header, titleContentColor = Pal.text, navigationIconContentColor = Pal.text),
                 title = { Text("Gecikme ayarları") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") }
                 },
             )
         },
+        containerColor = Pal.bg,
         snackbarHost = { SnackbarHost(snackbar) },
     ) { pad ->
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
-                "Üstüne kayıt alırken yeni kayıt bu kadar geri kaydırılır. " +
+                color = Pal.text2,
+                text = "Üstüne kayıt alırken yeni kayıt bu kadar geri kaydırılır. " +
                     "BT kulaklık düğmesi açıksa BT değeri, kapalıysa kablolu değeri kullanılır.",
             )
             LatencySlider("BT kulaklık", btLatency, onBtLatency)
@@ -47,10 +50,12 @@ fun SettingsScreen(
             Text("Otomatik kalibrasyon (${if (btMode) "BT" else "kablolu"} değerine yazılır)",
                 style = MaterialTheme.typography.titleSmall)
             Text(
-                "Kulaklığın bir tekini telefonun mikrofonuna yaklaştır, sesi aç ve Kalibre et'e bas. " +
+                color = Pal.text2,
+                text = "Kulaklığın bir tekini telefonun mikrofonuna yaklaştır, sesi aç ve Kalibre et'e bas. " +
                     "Birkaç tık sesi çalınacak, yaklaşık 5 saniye sürer.",
             )
-            Button(onClick = onCalibrate, enabled = mode == Mode.Idle) {
+            Button(onClick = onCalibrate, enabled = mode == Mode.Idle,
+                colors = ButtonDefaults.buttonColors(containerColor = Pal.region)) {
                 Text(if (mode == Mode.Calibrating) "Ölçülüyor…" else "Kalibre et")
             }
         }
@@ -60,8 +65,9 @@ fun SettingsScreen(
 @Composable
 private fun LatencySlider(label: String, value: Int, onChange: (Int) -> Unit) {
     Column {
-        Text("$label: $value ms")
+        Text("$label: $value ms", color = Pal.text)
         Slider(
+            colors = SliderDefaults.colors(thumbColor = Pal.regionSel, activeTrackColor = Pal.region, inactiveTrackColor = Pal.lane),
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = 0f..500f,
