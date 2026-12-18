@@ -13,6 +13,10 @@ class Settings(private val prefs: SharedPreferences) {
         get() = prefs.getInt("wiredLatencyMs", 0)
         set(v) = prefs.edit().putInt("wiredLatencyMs", v.coerceIn(0, 500)).apply()
 
+    var currentProject: String?
+        get() = prefs.getString("currentProject", null)
+        set(v) = prefs.edit().putString("currentProject", v).apply()
+
     val activeLatencyMs: Int get() = if (btMode) btLatencyMs else wiredLatencyMs
 
     fun setActiveLatency(ms: Int) {

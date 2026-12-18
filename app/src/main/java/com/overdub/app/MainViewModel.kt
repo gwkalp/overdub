@@ -19,6 +19,8 @@ import com.overdub.app.audio.exportM4a
 import com.overdub.app.audio.readWav
 import com.overdub.app.audio.trimLatency
 import com.overdub.app.audio.writeWav
+import com.overdub.app.data.ProjectInfo
+import com.overdub.app.data.ProjectLibrary
 import com.overdub.app.data.ProjectStore
 import com.overdub.app.data.Settings
 import com.overdub.app.data.Track
@@ -49,7 +51,9 @@ sealed interface Mode {
 }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
-    private val store = ProjectStore(app.filesDir)
+    private val library = ProjectLibrary(app.filesDir)
+    private var store: ProjectStore = library.store("_")
+    private var projectId: String? = null
     val settings = Settings(app.getSharedPreferences("settings", Context.MODE_PRIVATE))
     private val engine = AudioEngine()
     private val pcmCache = ConcurrentHashMap<String, PcmData>()
@@ -73,6 +77,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val btLatency = MutableStateFlow(settings.btLatencyMs)
     val wiredLatency = MutableStateFlow(settings.wiredLatencyMs)
 
+    private val _projects = MutableStateFlow<List<ProjectInfo>>(emptyList())
+    val projects: StateFlow<List<ProjectInfo>> = _projects
+    private val _current = MutableStateFlow<ProjectInfo?>(null)
+    val currentProject: StateFlow<ProjectInfo?> = _current
+
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages = _messages.receiveAsFlow()
     private val _shareFile = Channel<File>(Channel.BUFFERED)
@@ -83,22 +92,90 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            val r = withContext(Dispatchers.IO) {
-                loadTracks(store.load()) { t ->
-                    val f = store.trackFile(t)
-                    if (!f.exists()) null else readWav(f)
-                }.also { r ->
-                    _peaks.value = r.pcm.mapValues { computePeaks(it.value) }
-                    _durations.value = r.pcm.mapValues { it.value.frames * 1000L / it.value.sampleRate }
-                }
+            val all = withContext(Dispatchers.IO) { library.ensureOne() }
+            _projects.value = all
+            val want = settings.currentProject
+            load(all.firstOrNull { it.id == want } ?: all.first())
+        }
+    }
+
+    /** Loads [p] into the session. Caller has the mode set to Busy (or it is the first load). */
+    private suspend fun load(p: ProjectInfo) {
+        _mode.value = Mode.Busy
+        engine.updateMix(emptyList())
+        pcmCache.clear()
+        _tracks.value = emptyList(); _peaks.value = emptyMap(); _durations.value = emptyMap()
+        _selected.value = null
+        val st = library.store(p.id)
+        store = st; projectId = p.id; _current.value = p
+        settings.currentProject = p.id
+        val r = withContext(Dispatchers.IO) {
+            loadTracks(st.load()) { t ->
+                val f = st.trackFile(t)
+                if (!f.exists()) null else readWav(f)
+            }.also { r ->
+                _peaks.value = r.pcm.mapValues { computePeaks(it.value) }
+                _durations.value = r.pcm.mapValues { it.value.frames * 1000L / it.value.sampleRate }
             }
-            pcmCache.putAll(r.pcm)
-            // Do not save here: a load failure must never rewrite project.json without a take.
-            _tracks.value = r.tracks
-            engine.updateMix(mixOf(r.tracks))
-            if (r.failed.isNotEmpty()) say("Couldn't load: ${r.failed.joinToString()} (file kept, try reopening the app)")
-            _selected.value = r.tracks.firstOrNull()?.id
-            _mode.value = Mode.Idle
+        }
+        pcmCache.putAll(r.pcm)
+        // Do not save here: a load failure must never rewrite project.json without a take.
+        _tracks.value = r.tracks
+        engine.updateMix(mixOf(r.tracks))
+        if (r.failed.isNotEmpty()) say("Couldn't load: ${r.failed.joinToString()} (file kept, try reopening the app)")
+        _mode.value = Mode.Idle
+    }
+
+    /** Writes the open project's pending change and waits for it, before another project is loaded. */
+    private suspend fun saveNow() {
+        val pending = saveJob?.isActive == true
+        saveJob?.cancel()
+        if (pending) { val st = store; val t = _tracks.value; withContext(Dispatchers.IO) { runCatching { st.save(t) } } }
+    }
+
+    private fun switchTo(block: suspend () -> ProjectInfo?) {
+        if (_mode.value != Mode.Idle) return
+        _mode.value = Mode.Busy
+        viewModelScope.launch {
+            try {
+                saveNow()
+                val p = block()
+                _projects.value = withContext(Dispatchers.IO) { library.list() }
+                if (p != null) load(p)
+            } catch (e: Throwable) {
+                say("Project error: ${e.message}")
+            } finally {
+                if (_mode.value == Mode.Busy) _mode.value = Mode.Idle
+            }
+        }
+    }
+
+    fun openProject(id: String) {
+        if (id == projectId) return
+        switchTo { library.list().firstOrNull { it.id == id } }
+    }
+
+    fun newProject() = switchTo { withContext(Dispatchers.IO) { library.create() } }
+
+    fun renameProject(name: String) {
+        val id = projectId ?: return
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val all = withContext(Dispatchers.IO) { library.rename(id, name.trim()); library.list() }
+            _projects.value = all
+            _current.value = all.firstOrNull { it.id == id }
+        }
+    }
+
+    /** Deletes the open project and opens another (a fresh "Project 1" when it was the last). */
+    fun deleteProject() {
+        val id = projectId ?: return
+        switchTo {
+            saveJob?.cancel()
+            withContext(Dispatchers.IO) {
+                library.delete(id)
+                library.ensureOne().first()
+            }
         }
     }
 
@@ -107,9 +184,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _tracks.value = t
         engine.updateMix(mixOf(t))
         saveJob?.cancel()
+        val st = store
         saveJob = saveScope.launch {
             if (debounce) delay(300)
-            runCatching { store.save(t) }
+            runCatching { st.save(t) }
         }
     }
 
@@ -118,7 +196,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (saveJob?.isActive != true) return
         saveJob?.cancel()
         val t = _tracks.value
-        saveJob = saveScope.launch { runCatching { store.save(t) } }
+        val st = store
+        saveJob = saveScope.launch { runCatching { st.save(t) } }
     }
 
     private fun mixOf(t: List<Track>): List<TrackMix> {
@@ -197,7 +276,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _peaks.value = _peaks.value + (id to pk)
         _durations.value = _durations.value + (id to pcm.frames * 1000L / pcm.sampleRate)
         setTracks(_tracks.value + t)
-        _selected.value = id
     }
 
     fun importUri(uri: Uri) {
@@ -226,7 +304,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun update(id: String, debounce: Boolean = true, f: (Track) -> Track) =
         setTracks(_tracks.value.map { if (it.id == id) f(it) else it }, debounce)
 
-    fun select(id: String) { _selected.value = id }
+    /** Tapping the selected track again closes its channel panel. */
+    fun select(id: String) { _selected.value = if (_selected.value == id) null else id }
     fun setVolume(id: String, v: Float) = update(id) { it.copy(volume = v) }
     fun setPan(id: String, p: Float) = update(id) { it.copy(pan = p) }
     fun toggleSolo(id: String) = update(id, debounce = false) { it.copy(solo = !it.solo) }
@@ -252,8 +331,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _peaks.value = _peaks.value - id
         _durations.value = _durations.value - id
         setTracks(_tracks.value - t)
-        if (_selected.value == id) _selected.value = _tracks.value.firstOrNull()?.id
-        viewModelScope.launch(Dispatchers.IO) { store.trackFile(t).delete() }
+        if (_selected.value == id) _selected.value = null
+        val st = store
+        viewModelScope.launch(Dispatchers.IO) { st.trackFile(t).delete() }
     }
 
     fun setBtMode(on: Boolean) { settings.btMode = on; btMode.value = on }

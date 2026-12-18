@@ -51,6 +51,8 @@ class MainActivity : ComponentActivity() {
         val durations by vm.durationsMs.collectAsStateWithLifecycle()
         val selected by vm.selected.collectAsStateWithLifecycle()
         val mode by vm.mode.collectAsStateWithLifecycle()
+        val project by vm.currentProject.collectAsStateWithLifecycle()
+        val projects by vm.projects.collectAsStateWithLifecycle()
         val posState = vm.positionMs.collectAsStateWithLifecycle()
         val pos: () -> Long = remember { { posState.value } }
         val levelState = vm.level.collectAsStateWithLifecycle()
@@ -105,6 +107,9 @@ class MainActivity : ComponentActivity() {
                 onShare = vm::export,
                 onSelect = vm::select, onMute = vm::toggleMute, onSolo = vm::toggleSolo, onRename = vm::rename, onDelete = vm::delete,
                 onVolume = vm::setVolume, onPan = vm::setPan, onEq = vm::setEq, onReverb = vm::setReverb,
+                project = project, projects = projects,
+                onNewProject = vm::newProject, onOpenProject = vm::openProject,
+                onRenameProject = vm::renameProject, onDeleteProject = vm::deleteProject,
             )
         }
     }

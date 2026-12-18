@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.overdub.app.Mode
+import com.overdub.app.data.ProjectInfo
 import com.overdub.app.data.Track
 
 @Composable
@@ -40,6 +41,12 @@ fun MainScreen(
     onPan: (String, Float) -> Unit,
     onEq: (String, Int, Float) -> Unit,
     onReverb: (String, Float) -> Unit,
+    project: ProjectInfo?,
+    projects: List<ProjectInfo>,
+    onNewProject: () -> Unit,
+    onOpenProject: (String) -> Unit,
+    onRenameProject: (String) -> Unit,
+    onDeleteProject: () -> Unit,
 ) {
     val recording = mode == Mode.Recording
     val longest = durationsMs.values.maxOrNull() ?: 0L
@@ -53,6 +60,8 @@ fun MainScreen(
     val selected = tracks.firstOrNull { it.id == selectedId }
     var renaming by remember { mutableStateOf<Track?>(null) }
     var deleting by remember { mutableStateOf<Track?>(null) }
+    var renamingProject by remember { mutableStateOf(false) }
+    var deletingProject by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = Pal.bg,
@@ -64,10 +73,14 @@ fun MainScreen(
                 hasSelection = selected != null,
                 onRenameSelected = { renaming = selected },
                 onDeleteSelected = { deleting = selected },
+                project = project, projects = projects,
+                onNewProject = onNewProject, onOpenProject = onOpenProject,
+                onRenameProject = { renamingProject = true }, onDeleteProject = { deletingProject = true },
             )
         },
         bottomBar = {
-            ChannelPanel(
+            // The channel editor opens only when a track is tapped, as Logic's bottom editor
+            if (selected != null) ChannelPanel(
                 selected, tracks.indexOfFirst { it.id == selectedId },
                 onVolume = { v -> selected?.let { onVolume(it.id, v) } },
                 onPan = { v -> selected?.let { onPan(it.id, v) } },
@@ -133,6 +146,27 @@ fun MainScreen(
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
             confirmButton = { TextButton({ onRename(t.id, name); renaming = null }) { Text("Save") } },
             dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } },
+        )
+    }
+    if (renamingProject && project != null) {
+        var name by remember(project.id) { mutableStateOf(project.name) }
+        AlertDialog(
+            onDismissRequest = { renamingProject = false },
+            containerColor = Pal.header,
+            title = { Text("Rename Project") },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = { TextButton({ onRenameProject(name); renamingProject = false }) { Text("Save") } },
+            dismissButton = { TextButton({ renamingProject = false }) { Text("Cancel") } },
+        )
+    }
+    if (deletingProject && project != null) {
+        AlertDialog(
+            onDismissRequest = { deletingProject = false },
+            containerColor = Pal.header,
+            title = { Text("Delete project?") },
+            text = { Text("\"${project.name}\" and all its tracks will be deleted permanently.") },
+            confirmButton = { TextButton({ onDeleteProject(); deletingProject = false }) { Text("Delete", color = Pal.rec) } },
+            dismissButton = { TextButton({ deletingProject = false }) { Text("Cancel") } },
         )
     }
     deleting?.let { t ->

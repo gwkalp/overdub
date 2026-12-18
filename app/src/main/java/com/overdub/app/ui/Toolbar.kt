@@ -30,6 +30,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.overdub.app.Mode
+import com.overdub.app.data.ProjectInfo
+import androidx.compose.material3.HorizontalDivider
 
 @Composable
 fun Toolbar(
@@ -48,6 +50,12 @@ fun Toolbar(
     hasSelection: Boolean,
     onRenameSelected: () -> Unit,
     onDeleteSelected: () -> Unit,
+    project: ProjectInfo?,
+    projects: List<ProjectInfo>,
+    onNewProject: () -> Unit,
+    onOpenProject: (String) -> Unit,
+    onRenameProject: () -> Unit,
+    onDeleteProject: () -> Unit,
 ) {
     val idle = mode == Mode.Idle
     Column(Modifier.fillMaxWidth()) {
@@ -58,10 +66,18 @@ fun Toolbar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Transport(Kind.Stop, enabled = mode == Mode.Playing || mode == Mode.Recording, active = false, onStop)
-            Transport(Kind.Play, enabled = idle && hasTracks, active = mode == Mode.Playing, onPlay)
-            Transport(Kind.Rec, enabled = idle, active = mode == Mode.Recording, onRecord)
-            Spacer(Modifier.width(6.dp))
+            // Transport sits on its own darker pill, as in Logic's control bar
+            Row(
+                Modifier.clip(RoundedCornerShape(9.dp)).background(Pal.ctrlPill)
+                    .border(1.dp, Pal.ctrlPillEdge, RoundedCornerShape(9.dp)).padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Transport(Kind.Stop, enabled = mode == Mode.Playing || mode == Mode.Recording, active = false, onStop)
+                Transport(Kind.Play, enabled = idle && hasTracks, active = mode == Mode.Playing, onPlay)
+                Transport(Kind.Rec, enabled = idle, active = mode == Mode.Recording, onRecord)
+            }
+            Spacer(Modifier.width(8.dp))
             Lcd(mode, positionMs, btMode, Modifier.weight(1f))
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF5A5A5E)))
@@ -72,18 +88,31 @@ fun Toolbar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                MenuButton("File", enabled = idle, items = listOf(
-                    "Import Audio…" to onImport,
-                    "Share Mix…" to onShare.takeIf { hasTracks },
-                ))
-                MenuButton("Track", enabled = idle && hasSelection, items = listOf(
-                    "Rename…" to onRenameSelected,
-                    "Delete…" to onDeleteSelected,
-                ))
-                MenuButton("View", enabled = idle, items = listOf(
-                    "Latency Settings…" to onSettings,
-                ))
-                Spacer(Modifier.weight(1f))
+                MenuButton("File", enabled = idle) { close ->
+                    Item("New Project", close, onNewProject)
+                    MenuHeader("Open Project")
+                    for (p in projects) {
+                        Item((if (p.id == project?.id) "✓  " else "     ") + p.name, close) { onOpenProject(p.id) }
+                    }
+                    Item("Rename Project…", close, onRenameProject)
+                    Item("Delete Project…", close, onDeleteProject)
+                    HorizontalDivider(color = Pal.divider)
+                    Item("Import Audio…", close, onImport)
+                    Item("Share Mix…", close, onShare.takeIf { hasTracks })
+                }
+                MenuButton("Track", enabled = idle && hasSelection) { close ->
+                    Item("Rename…", close, onRenameSelected)
+                    Item("Delete…", close, onDeleteSelected)
+                }
+                MenuButton("View", enabled = idle) { close ->
+                    Item("Latency Settings…", close, onSettings)
+                }
+                Text(
+                    project?.name ?: "", color = Pal.text2, fontSize = 12.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                )
                 Toggle("BT", btMode, idle) { onBtMode(!btMode) }
                 Spacer(Modifier.width(6.dp))
                 Meter(level, Modifier.width(72.dp).height(8.dp))
@@ -97,7 +126,21 @@ fun Toolbar(
 }
 
 @Composable
-private fun MenuButton(title: String, enabled: Boolean, items: List<Pair<String, (() -> Unit)?>>) {
+private fun Item(label: String, close: () -> Unit, action: (() -> Unit)?) {
+    DropdownMenuItem(
+        text = { Text(label, fontSize = 14.sp) },
+        enabled = action != null,
+        onClick = { close(); action?.invoke() },
+    )
+}
+
+@Composable
+private fun MenuHeader(label: String) {
+    Text(label, color = Pal.text2, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp))
+}
+
+@Composable
+private fun MenuButton(title: String, enabled: Boolean, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         Row(
@@ -109,13 +152,7 @@ private fun MenuButton(title: String, enabled: Boolean, items: List<Pair<String,
             Icon(Icons.Default.KeyboardArrowDown, null, tint = Pal.text2, modifier = Modifier.size(14.dp))
         }
         DropdownMenu(open, { open = false }, containerColor = Pal.header) {
-            for ((label, action) in items) {
-                DropdownMenuItem(
-                    text = { Text(label, fontSize = 14.sp) },
-                    enabled = action != null,
-                    onClick = { open = false; action?.invoke() },
-                )
-            }
+            content { open = false }
         }
     }
 }
