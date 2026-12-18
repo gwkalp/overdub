@@ -1,13 +1,24 @@
 package com.overdub.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.overdub.app.Mode
@@ -58,6 +69,9 @@ fun MainScreen(
     val totalMs = (maxOf(longest, recCeil) * 11 / 10).coerceAtLeast(5_000L)
     val showHead = mode == Mode.Playing || recording
     val selected = tracks.firstOrNull { it.id == selectedId }
+    // Keep the last selection while the editor slides out
+    var shown by remember { mutableStateOf<Track?>(null) }
+    if (selected != null) shown = selected
     var renaming by remember { mutableStateOf<Track?>(null) }
     var deleting by remember { mutableStateOf<Track?>(null) }
     var renamingProject by remember { mutableStateOf(false) }
@@ -65,118 +79,155 @@ fun MainScreen(
 
     Scaffold(
         containerColor = Pal.bg,
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar) { Snackbar(it, shape = Radius.group, containerColor = Pal.control, contentColor = Pal.text) } },
         topBar = {
             Toolbar(
                 mode, positionMs, level, tracks.isNotEmpty(), btMode,
                 onPlay, onStop, onRecord, onBtMode, onImport, onShare, onSettings,
-                hasSelection = selected != null,
-                onRenameSelected = { renaming = selected },
-                onDeleteSelected = { deleting = selected },
                 project = project, projects = projects,
                 onNewProject = onNewProject, onOpenProject = onOpenProject,
                 onRenameProject = { renamingProject = true }, onDeleteProject = { deletingProject = true },
             )
         },
         bottomBar = {
-            // The channel editor opens only when a track is tapped, as Logic's bottom editor
-            if (selected != null) ChannelPanel(
-                selected, tracks.indexOfFirst { it.id == selectedId },
-                onVolume = { v -> selected?.let { onVolume(it.id, v) } },
-                onPan = { v -> selected?.let { onPan(it.id, v) } },
-                onEq = { b, v -> selected?.let { onEq(it.id, b, v) } },
-                onReverb = { v -> selected?.let { onReverb(it.id, v) } },
-            )
+            AnimatedVisibility(
+                visible = selected != null,
+                enter = slideInVertically(Motion.panel()) { it } + fadeIn(Motion.panel()),
+                exit = slideOutVertically(Motion.panel()) { it } + fadeOut(Motion.quick()),
+            ) {
+                val t = shown ?: return@AnimatedVisibility
+                val i = tracks.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
+                ChannelPanel(
+                    t, i, editable = mode == Mode.Idle,
+                    onVolume = { onVolume(t.id, it) },
+                    onPan = { onPan(t.id, it) },
+                    onEq = { b, v -> onEq(t.id, b, v) },
+                    onReverb = { onReverb(t.id, it) },
+                    onRename = { renaming = t },
+                    onDelete = { deleting = t },
+                    onClose = { if (selectedId == t.id) onSelect(t.id) },
+                )
+            }
         },
     ) { pad ->
-        Box(Modifier.padding(pad).fillMaxSize().background(Pal.bg)) {
-            if (tracks.isEmpty() && !recording && mode != Mode.Busy) {
-                Text(
-                    "No tracks yet.\nTap ● to record, or File › Import Audio to add a song.",
-                    color = Pal.text2, textAlign = TextAlign.Center,
-                    modifier = Modifier.align(Alignment.Center).padding(24.dp),
-                )
+        val empty = tracks.isEmpty() && !recording
+        Crossfade(empty, Modifier.padding(pad).fillMaxSize(), animationSpec = tween(Motion.PANEL, easing = Motion.easing), label = "content") { isEmpty ->
+            if (isEmpty) {
+                if (mode != Mode.Busy) EmptyState(onRecord, onImport, mode == Mode.Idle)
+                else Box(Modifier.fillMaxSize())
             } else {
                 Column(Modifier.fillMaxSize()) {
-                Ruler(totalMs, if (showHead) positionMs else null)
-                LazyColumn(Modifier.fillMaxSize()) {
-                    itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
-                        TrackLane(
-                            index = i,
-                            track = t,
-                            peaks = peaks[t.id],
-                            trackMs = durationsMs[t.id] ?: 0L,
-                            totalMs = totalMs,
-                            playhead = if (showHead) positionMs else null,
-                            selected = t.id == selectedId,
-                            editable = mode == Mode.Idle,
-                            onSelect = { onSelect(t.id) },
-                            onMute = { onMute(t.id) },
-                            onSolo = { onSolo(t.id) },
-                            onVolume = { onVolume(t.id, it) },
-                            onPan = { onPan(t.id, it) },
-                            onRename = { renaming = t },
-                            onDelete = { deleting = t },
-                        )
+                    Ruler(totalMs, if (showHead) positionMs else null, recording)
+                    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+                        itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
+                            TrackLane(
+                                index = i,
+                                track = t,
+                                peaks = peaks[t.id],
+                                trackMs = durationsMs[t.id] ?: 0L,
+                                totalMs = totalMs,
+                                playhead = if (showHead) positionMs else null,
+                                selected = t.id == selectedId,
+                                editable = mode == Mode.Idle,
+                                onSelect = { onSelect(t.id) },
+                                onMute = { onMute(t.id) },
+                                onSolo = { onSolo(t.id) },
+                                onVolume = { onVolume(t.id, it) },
+                                onPan = { onPan(t.id, it) },
+                                onRename = { renaming = t },
+                                onDelete = { deleting = t },
+                            )
+                        }
+                        if (recording) item(key = "rec") { RecordingLane(tracks.size, positionMs, totalMs) }
                     }
-                    if (recording) item(key = "rec") { RecordingLane(tracks.size, positionMs, totalMs) }
                 }
-                }
-            }
-            when (mode) {
-                is Mode.Exporting -> LinearProgressIndicator(
-                    progress = { mode.progress },
-                    modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-                    color = Pal.regionColors[1], trackColor = Pal.lane,
-                )
-                Mode.Busy -> LinearProgressIndicator(
-                    Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Pal.regionColors[1], trackColor = Pal.lane,
-                )
-                else -> {}
             }
         }
     }
 
     renaming?.let { t ->
-        var name by remember(t.id) { mutableStateOf(t.name) }
-        AlertDialog(
-            onDismissRequest = { renaming = null },
-            containerColor = Pal.header,
-            title = { Text("Rename Track") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton({ onRename(t.id, name); renaming = null }) { Text("Save") } },
-            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } },
-        )
+        NameDialog("Rename Track", t.name, key = t.id, onDismiss = { renaming = null }) { onRename(t.id, it); renaming = null }
     }
     if (renamingProject && project != null) {
-        var name by remember(project.id) { mutableStateOf(project.name) }
-        AlertDialog(
-            onDismissRequest = { renamingProject = false },
-            containerColor = Pal.header,
-            title = { Text("Rename Project") },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton({ onRenameProject(name); renamingProject = false }) { Text("Save") } },
-            dismissButton = { TextButton({ renamingProject = false }) { Text("Cancel") } },
-        )
+        NameDialog("Rename Project", project.name, key = project.id, onDismiss = { renamingProject = false }) {
+            onRenameProject(it); renamingProject = false
+        }
     }
     if (deletingProject && project != null) {
-        AlertDialog(
-            onDismissRequest = { deletingProject = false },
-            containerColor = Pal.header,
-            title = { Text("Delete project?") },
-            text = { Text("\"${project.name}\" and all its tracks will be deleted permanently.") },
-            confirmButton = { TextButton({ onDeleteProject(); deletingProject = false }) { Text("Delete", color = Pal.rec) } },
-            dismissButton = { TextButton({ deletingProject = false }) { Text("Cancel") } },
-        )
+        ConfirmDialog(
+            "Delete project?", "\"${project.name}\" and all its tracks will be deleted permanently.",
+            onDismiss = { deletingProject = false },
+        ) { onDeleteProject(); deletingProject = false }
     }
     deleting?.let { t ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            containerColor = Pal.header,
-            title = { Text("Delete track?") },
-            text = { Text("\"${t.name}\" will be deleted permanently.") },
-            confirmButton = { TextButton({ onDelete(t.id); deleting = null }) { Text("Delete", color = Pal.rec) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
-        )
+        ConfirmDialog("Delete track?", "\"${t.name}\" will be deleted permanently.", onDismiss = { deleting = null }) {
+            onDelete(t.id); deleting = null
+        }
     }
+}
+
+@Composable
+private fun EmptyState(onRecord: () -> Unit, onImport: () -> Unit, enabled: Boolean) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 40.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(64.dp).clip(CircleShape).background(Pal.surface), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.GraphicEq, null, tint = Pal.accent, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Start your first take", style = Type.title, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Record with your headphones on, then layer new takes over it.",
+            style = Type.body, textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(28.dp))
+        Button(
+            onClick = onRecord, enabled = enabled, shape = Radius.group,
+            colors = ButtonDefaults.buttonColors(containerColor = Pal.rec, contentColor = Pal.onLight),
+            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
+        ) {
+            Box(Modifier.size(10.dp).clip(CircleShape).background(Pal.onLight))
+            Spacer(Modifier.width(10.dp))
+            Text("Record", style = Type.trackName, color = Pal.onLight)
+        }
+        Spacer(Modifier.height(4.dp))
+        TextButton(onClick = onImport, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+            Text("or import a song", style = Type.caption, color = Pal.text2)
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(title: String, initial: String, key: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember(key) { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.raised, shape = Radius.dialog,
+        title = { Text(title, style = Type.title) },
+        text = {
+            OutlinedTextField(
+                name, { name = it }, singleLine = true, shape = Radius.small,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Pal.accent, unfocusedBorderColor = Pal.control, cursorColor = Pal.accent,
+                ),
+            )
+        },
+        confirmButton = { TextButton({ onSave(name) }) { Text("Save", color = Pal.accent) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Pal.text2) } },
+    )
+}
+
+@Composable
+private fun ConfirmDialog(title: String, text: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Pal.raised, shape = Radius.dialog,
+        title = { Text(title, style = Type.title) },
+        text = { Text(text, style = Type.body) },
+        confirmButton = { TextButton(onConfirm) { Text("Delete", color = Pal.rec) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Pal.text2) } },
+    )
 }

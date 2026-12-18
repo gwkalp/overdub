@@ -1,15 +1,12 @@
 package com.overdub.app.ui
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -19,20 +16,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.overdub.app.Mode
 import com.overdub.app.data.ProjectInfo
-import androidx.compose.material3.HorizontalDivider
 
+/**
+ * Top area: project switcher and actions on the first row, timecode and
+ * transport on the second. Same graphite family as the content below it.
+ */
 @Composable
 fun Toolbar(
     mode: Mode,
@@ -47,9 +48,6 @@ fun Toolbar(
     onImport: () -> Unit,
     onShare: () -> Unit,
     onSettings: () -> Unit,
-    hasSelection: Boolean,
-    onRenameSelected: () -> Unit,
-    onDeleteSelected: () -> Unit,
     project: ProjectInfo?,
     projects: List<ProjectInfo>,
     onNewProject: () -> Unit,
@@ -58,214 +56,152 @@ fun Toolbar(
     onDeleteProject: () -> Unit,
 ) {
     val idle = mode == Mode.Idle
-    Column(Modifier.fillMaxWidth()) {
-        // Light metal control bar: transport + LCD, as in Logic's control bar
+    Column(Modifier.fillMaxWidth().background(Pal.surface).statusBarsPadding()) {
         Row(
-            Modifier.fillMaxWidth().background(Pal.ctrlBar).statusBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            // Transport sits on its own darker pill, as in Logic's control bar
-            Row(
-                Modifier.clip(RoundedCornerShape(9.dp)).background(Pal.ctrlPill).padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Transport(Kind.Stop, enabled = mode == Mode.Playing || mode == Mode.Recording, active = false, onStop)
-                Transport(Kind.Play, enabled = idle && hasTracks, active = mode == Mode.Playing, onPlay)
-                Transport(Kind.Rec, enabled = idle, active = mode == Mode.Recording, onRecord)
-            }
-            Spacer(Modifier.width(8.dp))
-            Lcd(mode, positionMs, btMode, Modifier.weight(1f))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF5A5A5E)))
-        // Second bar, as Logic's "Edit · Functions · View" row, with the control bar's shadow falling on it
-        Box(Modifier.fillMaxWidth()) {
-            Row(
-                Modifier.fillMaxWidth().background(Pal.subBar).padding(start = 6.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                MenuButton("File", enabled = idle) { close ->
-                    Item("New Project", close, onNewProject)
-                    MenuHeader("Open Project")
-                    for (p in projects) {
-                        Item((if (p.id == project?.id) "✓  " else "     ") + p.name, close) { onOpenProject(p.id) }
-                    }
-                    Item("Rename Project…", close, onRenameProject)
-                    Item("Delete Project…", close, onDeleteProject)
-                    HorizontalDivider(color = Pal.divider)
-                    Item("Import Audio…", close, onImport)
-                    Item("Share Mix…", close, onShare.takeIf { hasTracks })
-                }
-                MenuButton("Track", enabled = idle && hasSelection) { close ->
-                    Item("Rename…", close, onRenameSelected)
-                    Item("Delete…", close, onDeleteSelected)
-                }
-                MenuButton("View", enabled = idle) { close ->
-                    Item("Latency Settings…", close, onSettings)
-                }
-                Text(
-                    project?.name ?: "", color = Pal.text2, fontSize = 12.sp, maxLines = 1,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
-                )
-                Toggle("BT", btMode, idle) { onBtMode(!btMode) }
-                Spacer(Modifier.width(6.dp))
-                Meter(level, Modifier.width(72.dp).height(8.dp))
-            }
-            Box(
-                Modifier.fillMaxWidth().height(7.dp)
-                    .background(Brush.verticalGradient(listOf(Color(0x8C000000), Color.Transparent))),
+            ProjectSwitcher(
+                project, projects, idle, onNewProject, onOpenProject, onRenameProject, onDeleteProject,
+                Modifier.weight(1f),
             )
+            IconAction(
+                Icons.Rounded.Bluetooth, if (btMode) "Bluetooth mode on" else "Bluetooth mode off",
+                { onBtMode(!btMode) }, enabled = idle, on = btMode,
+            )
+            IconAction(Icons.Rounded.AudioFile, "Import audio", onImport, enabled = idle)
+            IconAction(Icons.Rounded.IosShare, "Share mix", onShare, enabled = idle && hasTracks)
+            IconAction(Icons.Rounded.Tune, "Latency settings", onSettings, enabled = idle)
         }
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Timecode(positionMs)
+                Spacer(Modifier.height(2.dp))
+                StatusLine(mode, btMode, level)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                TransportButton(Kind.Stop, enabled = mode == Mode.Playing || mode == Mode.Recording, active = false, onStop)
+                TransportButton(Kind.Play, enabled = idle && hasTracks, active = mode == Mode.Playing, onPlay)
+                TransportButton(Kind.Rec, enabled = idle, active = mode == Mode.Recording, onRecord)
+            }
+        }
+        ProgressLine(mode)
     }
 }
 
 @Composable
-private fun Item(label: String, close: () -> Unit, action: (() -> Unit)?) {
-    DropdownMenuItem(
-        text = { Text(label, fontSize = 14.sp) },
-        enabled = action != null,
-        onClick = { close(); action?.invoke() },
+private fun ProjectSwitcher(
+    project: ProjectInfo?,
+    projects: List<ProjectInfo>,
+    enabled: Boolean,
+    onNewProject: () -> Unit,
+    onOpenProject: (String) -> Unit,
+    onRenameProject: () -> Unit,
+    onDeleteProject: () -> Unit,
+    modifier: Modifier,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        Row(
+            Modifier.heightIn(min = 48.dp).clip(Radius.small).pressable(enabled) { open = true }
+                .padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                project?.name ?: "Overdub", style = Type.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            Icon(Icons.Rounded.UnfoldMore, "Projects", tint = Pal.text3, modifier = Modifier.padding(start = 4.dp).size(18.dp))
+        }
+        AppMenu(open, { open = false }) {
+            MenuSection("Projects")
+            for (p in projects) {
+                AppMenuItem(
+                    p.name, { open = false; onOpenProject(p.id) },
+                    trailing = if (p.id == project?.id) Icons.Rounded.Check else null,
+                )
+            }
+            MenuGap()
+            AppMenuItem("New Project", { open = false; onNewProject() }, leading = Icons.Rounded.Add)
+            AppMenuItem("Rename Project…", { open = false; onRenameProject() }, leading = Icons.Rounded.Edit)
+            AppMenuItem("Delete Project…", { open = false; onDeleteProject() }, leading = Icons.Rounded.Delete, destructive = true)
+        }
+    }
+}
+
+/** MM:SS.t in tabular figures; recomposes ten times a second at most. */
+@Composable
+private fun Timecode(position: () -> Long) {
+    val tenths by remember(position) { derivedStateOf { position() / 100 } }
+    val s = tenths / 10
+    Text(
+        buildAnnotatedString {
+            append("%02d:%02d".format(s / 60, s % 60))
+            withStyle(SpanStyle(color = Pal.text3, fontSize = 22.sp)) { append(".${tenths % 10}") }
+        },
+        style = Type.time, maxLines = 1,
+        modifier = Modifier.semantics { contentDescription = "Position ${s / 60} minutes ${s % 60} seconds" },
     )
 }
 
 @Composable
-private fun MenuHeader(label: String) {
-    Text(label, color = Pal.text2, fontSize = 11.sp, modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 2.dp))
+private fun StatusLine(mode: Mode, btMode: Boolean, level: () -> Float) {
+    val (text, color) = when (mode) {
+        Mode.Recording -> "Recording" to Pal.rec
+        Mode.Playing -> "Playing" to Pal.accent
+        Mode.Calibrating -> "Measuring latency…" to Pal.text2
+        Mode.Busy -> "Loading…" to Pal.text2
+        is Mode.Exporting -> "Exporting ${(mode.progress * 100).toInt()}%" to Pal.text2
+        Mode.Idle -> "Ready" to Pal.text2
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (mode == Mode.Recording) { PulseDot(); Spacer(Modifier.width(6.dp)) }
+        Text(text, style = Type.caption, color = color, maxLines = 1)
+        Text("  ·  ${if (btMode) "Bluetooth" else "Wired"}", style = Type.caption, color = Pal.text3, maxLines = 1)
+        Spacer(Modifier.width(10.dp))
+        Meter(level, Modifier.width(40.dp).height(3.dp))
+    }
 }
 
+/** Output level; read at draw time so it never recomposes. */
 @Composable
-private fun MenuButton(title: String, enabled: Boolean, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { open = true }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(title, color = if (enabled) Pal.text else Pal.text2.copy(alpha = 0.5f), fontSize = 13.sp)
-            Icon(Icons.Default.KeyboardArrowDown, null, tint = Pal.text2, modifier = Modifier.size(14.dp))
-        }
-        DropdownMenu(open, { open = false }, containerColor = Pal.header) {
-            content { open = false }
-        }
+private fun Meter(level: () -> Float, modifier: Modifier) {
+    Canvas(modifier.clip(CircleShape).background(Pal.control)) {
+        val l = level().coerceIn(0f, 1f)
+        val c = when { l > 0.95f -> Pal.rec; l > 0.8f -> Pal.solo; else -> Pal.accent }
+        drawRect(c, size = Size(size.width * l, size.height))
     }
 }
 
 private enum class Kind { Stop, Play, Rec }
 
 @Composable
-private fun Transport(kind: Kind, enabled: Boolean, active: Boolean, onClick: () -> Unit) {
-    val bg = when {
-        active && kind == Kind.Play -> Pal.play
-        active && kind == Kind.Rec -> Pal.rec
-        else -> Color.Transparent
-    }
+private fun TransportButton(kind: Kind, enabled: Boolean, active: Boolean, onClick: () -> Unit) {
+    val tone = when (kind) { Kind.Rec -> Pal.rec; Kind.Play -> Pal.accent; Kind.Stop -> Pal.text }
+    val bg by animateColorAsState(if (active) tone.copy(alpha = 0.18f) else Pal.raised, Motion.quick(), label = "bg")
+    val fg by animateColorAsState(
+        if (!enabled && !active) Pal.text3.copy(alpha = 0.55f) else tone, Motion.quick(), label = "fg",
+    )
+    val label = when (kind) { Kind.Stop -> "Stop"; Kind.Play -> "Play"; Kind.Rec -> "Record" }
     Box(
-        Modifier.size(42.dp, 34.dp).clip(RoundedCornerShape(6.dp)).background(bg)
-            .clickable(enabled = enabled, onClick = onClick),
+        Modifier.size(52.dp).clip(CircleShape).background(bg).pressable(enabled, onClick = onClick)
+            .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        val dim = if (enabled || active) 1f else 0.45f
-        Canvas(Modifier.size(16.dp)) {
+        Canvas(Modifier.size(18.dp)) {
             val w = size.width
             when (kind) {
-                Kind.Stop -> drawRoundRect(Pal.ctrlIcon.copy(alpha = dim), Offset(w * 0.1f, w * 0.1f), Size(w * 0.8f, w * 0.8f), CornerRadius(2f))
+                Kind.Stop -> drawRoundRect(fg, Offset(w * 0.12f, w * 0.12f), Size(w * 0.76f, w * 0.76f), CornerRadius(w * 0.14f))
                 Kind.Play -> {
-                    val p = Path().apply { moveTo(w * 0.15f, 0f); lineTo(w, w / 2); lineTo(w * 0.15f, w); close() }
-                    drawPath(p, (if (active) Color.White else Pal.play).copy(alpha = dim))
+                    val p = Path().apply { moveTo(w * 0.22f, w * 0.08f); lineTo(w * 0.92f, w / 2); lineTo(w * 0.22f, w * 0.92f); close() }
+                    drawPath(p, fg)
+                    drawPath(p, fg, style = Stroke(w * 0.1f, join = StrokeJoin.Round))
                 }
-                Kind.Rec -> drawCircle((if (active) Color.White else Pal.rec).copy(alpha = dim), w * 0.45f)
+                Kind.Rec -> drawCircle(fg, w * 0.42f)
             }
         }
     }
 }
-
-@Composable
-private fun Lcd(mode: Mode, position: () -> Long, btMode: Boolean, modifier: Modifier) {
-    val shape = RoundedCornerShape(6.dp)
-    Row(
-        modifier.height(46.dp).clip(shape).background(Pal.lcdBg).border(1.dp, Color(0xFF5E5E63), shape)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        LcdTime(position, Modifier.weight(1.6f))
-        LcdDivider()
-        LcdCell(if (btMode) "BT" else "WIRED", "OUTPUT", Modifier.weight(1f))
-        LcdDivider()
-        val (status, color) = when (mode) {
-            Mode.Recording -> "REC" to Pal.rec
-            Mode.Playing -> "PLAYING" to Pal.play
-            Mode.Calibrating -> "CALIB" to Pal.accent
-            Mode.Busy -> "…" to Pal.lcdText
-            is Mode.Exporting -> "%${(mode.progress * 100).toInt()}" to Pal.accent
-            Mode.Idle -> "READY" to Pal.lcdText
-        }
-        LcdCell(status, "STATUS", Modifier.weight(1.2f), color)
-    }
-}
-
-@Composable
-private fun LcdTime(position: () -> Long, modifier: Modifier) {
-    val ms = position()
-    val s = ms / 1000
-    val mm = "%02d".format(s / 60); val ss = "%02d".format(s % 60); val d = "${(ms % 1000) / 100}"
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            buildAnnotatedString {
-                // Logic dims leading zeros of the LCD
-                withStyle(SpanStyle(color = if (s < 60) Pal.lcdDim else Pal.lcdText)) { append(mm) }
-                withStyle(SpanStyle(color = Pal.lcdText)) { append(" $ss") }
-                withStyle(SpanStyle(color = Pal.lcdText, fontSize = 14.sp)) { append(".$d") }
-            },
-            fontFamily = FontFamily.Monospace, fontSize = 22.sp, fontWeight = FontWeight.Medium,
-        )
-        Row {
-            Text("MIN", color = Pal.text2, fontSize = 8.sp, modifier = Modifier.padding(end = 18.dp))
-            Text("SEC", color = Pal.text2, fontSize = 8.sp)
-        }
-    }
-}
-
-@Composable
-private fun LcdCell(value: String, label: String, modifier: Modifier, color: Color = Pal.lcdText) {
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(label, color = Pal.text2, fontSize = 8.sp)
-    }
-}
-
-@Composable
-private fun LcdDivider() = Box(Modifier.padding(horizontal = 4.dp).width(1.dp).height(28.dp).background(Color(0xFF34383E)))
-
-/** Green → yellow → red output meter, redrawn from [level] at draw time only. */
-@Composable
-private fun Meter(level: () -> Float, modifier: Modifier) {
-    Canvas(modifier.clip(RoundedCornerShape(3.dp)).background(Color(0xFF151517))) {
-        val l = level().coerceIn(0f, 1f)
-        val brush = Brush.horizontalGradient(
-            0f to Pal.meterGreen, 0.7f to Pal.meterGreen, 0.88f to Pal.accent, 1f to Pal.rec,
-            startX = 0f, endX = size.width,
-        )
-        drawRect(brush, size = Size(size.width * l, size.height))
-    }
-}
-
-@Composable
-private fun Toggle(text: String, on: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(4.dp)
-    Text(
-        text,
-        color = if (on) Color.White else Pal.text2,
-        fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.clip(shape)
-            .background(if (on) Pal.regionColors[1] else Color(0xFF3A3A3E))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-    )
-}
-

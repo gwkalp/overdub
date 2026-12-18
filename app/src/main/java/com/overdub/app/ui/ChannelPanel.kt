@@ -1,91 +1,159 @@
 package com.overdub.app.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.overdub.app.data.Track
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Bottom editor, styled after Logic's dark editor area with yellow values. */
+private enum class Page(val title: String) { Mix("Mix"), Eq("EQ") }
+
+/**
+ * Channel editor sheet for the selected track. Wide screens show every group
+ * in one row; phones switch between Mix (volume, pan, reverb send) and EQ.
+ */
 @Composable
 fun ChannelPanel(
-    track: Track?,
+    track: Track,
     index: Int,
+    editable: Boolean,
     onVolume: (Float) -> Unit,
     onPan: (Float) -> Unit,
     onEq: (Int, Float) -> Unit,
     onReverb: (Float) -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit,
 ) {
+    var page by rememberSaveable { mutableStateOf(Page.Mix) }
+    var menu by remember { mutableStateOf(false) }
     Column(
-        Modifier.fillMaxWidth().background(Pal.editor).navigationBarsPadding()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().clip(Radius.sheet).background(Pal.raised).navigationBarsPadding()
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 8.dp),
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF3A3A3E)))
-        Spacer(Modifier.height(8.dp))
-        if (track == null) {
-            Text("Select a track", color = Pal.text2, modifier = Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
-            return@Column
+        // Header: identity on the left, actions on the right
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.padding(start = 4.dp).size(8.dp).clip(CircleShape).background(Pal.track(index)))
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(track.name, style = Type.trackName, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Track ${index + 1}", style = Type.caption, color = Pal.text3)
+            }
+            Box {
+                IconAction(Icons.Rounded.MoreHoriz, "Track options", { menu = true }, enabled = editable)
+                AppMenu(menu, { menu = false }) {
+                    AppMenuItem("Rename…", { menu = false; onRename() }, leading = Icons.Rounded.Edit)
+                    AppMenuItem("Delete…", { menu = false; onDelete() }, leading = Icons.Rounded.Delete, destructive = true)
+                }
+            }
+            IconAction(Icons.Rounded.Close, "Close editor", onClose)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
-            Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Pal.region(index)))
-            Spacer(Modifier.width(8.dp))
-            Column {
-                Text(track.name, color = Pal.text, fontWeight = FontWeight.Medium, fontSize = 13.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Track ${index + 1} · Audio", color = Pal.accent, fontSize = 11.sp)
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Pal.editorBox)
-                .padding(vertical = 8.dp, horizontal = 4.dp),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            Group("Channel", Modifier.weight(2f)) {
-                Knob("Volume", track.volume, 0f..1.5f, 1f, { "${(it * 100).roundToInt()}%" }, onVolume, Modifier.weight(1f))
-                Knob("Pan", track.pan, -1f..1f, 0f, ::fmtPan, onPan, Modifier.weight(1f))
-            }
-            Sep()
-            Group("EQ", Modifier.weight(3f)) {
-                Knob("Low", track.eqLow, -12f..12f, 0f, ::fmtDb, { onEq(0, it) }, Modifier.weight(1f))
-                Knob("Mid", track.eqMid, -12f..12f, 0f, ::fmtDb, { onEq(1, it) }, Modifier.weight(1f))
-                Knob("High", track.eqHigh, -12f..12f, 0f, ::fmtDb, { onEq(2, it) }, Modifier.weight(1f))
-            }
-            Sep()
-            Group("FX", Modifier.weight(1f)) {
-                Knob("Reverb", track.reverb, 0f..1f, 0f, { "${(it * 100).roundToInt()}%" }, onReverb, Modifier.weight(1f))
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(end = 8.dp)) {
+            if (maxWidth >= 520.dp) {
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                    MixGroups(track, onVolume, onPan, onReverb, Modifier.weight(3f))
+                    Group("EQ", Modifier.weight(3f)) { EqKnobs(track, onEq) }
+                }
+            } else {
+                Column {
+                    Segmented(page, eqActive = !flat(track), onPage = { page = it })
+                    AnimatedContent(
+                        page, label = "page",
+                        transitionSpec = { fadeIn(Motion.quick()) togetherWith fadeOut(Motion.quick()) },
+                    ) { p ->
+                        when (p) {
+                            Page.Mix -> MixGroups(track, onVolume, onPan, onReverb, Modifier.fillMaxWidth())
+                            Page.Eq -> Group("Equalizer", Modifier.fillMaxWidth()) { EqKnobs(track, onEq) }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun Sep() = Box(Modifier.width(1.dp).height(84.dp).background(Color(0xFF2E2E32)))
+private fun MixGroups(
+    track: Track, onVolume: (Float) -> Unit, onPan: (Float) -> Unit, onReverb: (Float) -> Unit, modifier: Modifier,
+) {
+    Row(modifier) {
+        Group("Channel", Modifier.weight(2f)) {
+            Knob("Volume", track.volume, 0f..1.5f, 1f, ::fmtPct, onVolume, Modifier.weight(1f))
+            Knob("Pan", track.pan, -1f..1f, 0f, ::fmtPan, onPan, Modifier.weight(1f))
+        }
+        Group("Send", Modifier.weight(1f)) {
+            Knob("Reverb", track.reverb, 0f..1f, 0f, ::fmtPct, onReverb, Modifier.weight(1f))
+        }
+    }
+}
 
+@Composable
+private fun RowScope.EqKnobs(track: Track, onEq: (Int, Float) -> Unit) {
+    Knob("Low", track.eqLow, -12f..12f, 0f, ::fmtDb, { onEq(0, it) }, Modifier.weight(1f))
+    Knob("Mid", track.eqMid, -12f..12f, 0f, ::fmtDb, { onEq(1, it) }, Modifier.weight(1f))
+    Knob("High", track.eqHigh, -12f..12f, 0f, ::fmtDb, { onEq(2, it) }, Modifier.weight(1f))
+}
+
+/** A titled group of knobs; spacing, not boxes, separates groups. */
 @Composable
 private fun Group(title: String, modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    Column(modifier.padding(horizontal = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(title, color = Pal.text, fontSize = 11.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(4.dp))
-        Row(content = content)
+    Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
+        Text(title, style = Type.caption, color = Pal.text2, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+        Row(Modifier.fillMaxWidth().clip(Radius.group).background(Pal.surface).padding(vertical = 8.dp), content = content)
     }
 }
 
-private fun fmtPan(p: Float): String {
-    val v = (p * 64).roundToInt()
-    return when { v == 0 -> "C"; v < 0 -> "L${-v}"; else -> "R$v" }
+@Composable
+private fun Segmented(page: Page, eqActive: Boolean, onPage: (Page) -> Unit) {
+    Row(
+        Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp).clip(Radius.small).background(Pal.surface).padding(3.dp),
+    ) {
+        for (p in Page.entries) {
+            val on = p == page
+            val bg by animateColorAsState(if (on) Pal.control else Color.Transparent, Motion.quick(), label = "seg")
+            val fg by animateColorAsState(if (on) Pal.text else Pal.text2, Motion.quick(), label = "segfg")
+            Row(
+                Modifier.heightIn(min = 40.dp).clip(Radius.small).background(bg)
+                    .pressable(role = Role.Tab) { onPage(p) }.semantics { selected = on }
+                    .padding(horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(p.title, style = Type.caption, color = fg)
+                if (p == Page.Eq && eqActive) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(Pal.accent))
+                }
+            }
+        }
+    }
 }
 
+private fun flat(t: Track) = abs(t.eqLow) < 0.05f && abs(t.eqMid) < 0.05f && abs(t.eqHigh) < 0.05f
+
+private fun fmtPct(v: Float) = "${(v * 100).roundToInt()}%"
+
 private fun fmtDb(d: Float): String =
-    if (abs(d) < 0.05f) "0 dB" else "%+.1f".format(d)
+    if (abs(d) < 0.05f) "0 dB" else "%+.1f dB".format(d)

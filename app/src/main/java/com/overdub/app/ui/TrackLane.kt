@@ -1,35 +1,50 @@
 package com.overdub.app.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.overdub.app.data.Track
+import kotlin.math.roundToInt
 
-val LANE_HEIGHT = 84.dp
-val HEADER_WIDTH = 156.dp
+val LANE_HEIGHT = 108.dp
+val HEADER_WIDTH = 148.dp
+private val REGION_INSET = 6.dp
 
 /** Grid spacing for a timeline of [totalMs]: about 4–8 major ticks on a phone. */
 fun tickStepMs(totalMs: Long): Long =
@@ -42,52 +57,53 @@ private fun DrawScope.grid(totalMs: Long) {
     var t = step
     while (t < totalMs) {
         val x = t.toFloat() / totalMs * size.width
-        drawLine(Pal.grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1f)
+        drawLine(Pal.grid, Offset(x, 0f), Offset(x, size.height), strokeWidth = 1.dp.toPx())
         t += step
     }
 }
 
-private fun DrawScope.playheadLine(ms: Long, totalMs: Long) {
+private fun DrawScope.playheadLine(ms: Long, totalMs: Long, color: Color) {
     val px = (ms.toFloat() / totalMs * size.width).coerceIn(0f, size.width)
-    drawLine(Color(0xFFE8E8E8), Offset(px, 0f), Offset(px, size.height), strokeWidth = 1.dp.toPx())
+    drawLine(color, Offset(px, 0f), Offset(px, size.height), strokeWidth = 1.5.dp.toPx())
 }
 
-/** Time ruler above the lanes, Logic style; the playhead triangle is drawn from [playhead] at draw time. */
+/** Time ruler; shares the top area's surface so the header flows into the timeline. */
 @Composable
-fun Ruler(totalMs: Long, playhead: (() -> Long)?) {
-    Row(Modifier.fillMaxWidth().height(24.dp)) {
-        Box(Modifier.width(HEADER_WIDTH).fillMaxHeight().background(Pal.subBar))
-        Box(Modifier.weight(1f).fillMaxHeight().background(Pal.ruler)) {
+fun Ruler(totalMs: Long, playhead: (() -> Long)?, recording: Boolean = false) {
+    Row(Modifier.fillMaxWidth().height(26.dp).background(Pal.surface)) {
+        Spacer(Modifier.width(HEADER_WIDTH))
+        Box(Modifier.weight(1f).fillMaxHeight()) {
             val step = tickStepMs(totalMs)
-            Canvas(Modifier.fillMaxSize()) {
-                val minor = step / 4
-                var t = 0L
-                while (t <= totalMs) {
-                    val x = t.toFloat() / totalMs * size.width
-                    val major = t % step == 0L
-                    drawLine(Pal.text2, Offset(x, if (major) 0f else size.height * 0.65f), Offset(x, size.height), strokeWidth = 1f)
-                    t += minor
-                }
-                drawLine(Pal.divider, Offset(0f, size.height), Offset(size.width, size.height))
-                if (playhead != null) {
-                    val px = (playhead().toFloat() / totalMs * size.width).coerceIn(0f, size.width)
-                    val h = 9.dp.toPx()
-                    val p = Path().apply { moveTo(px - h * 0.6f, size.height - h); lineTo(px + h * 0.6f, size.height - h); lineTo(px, size.height); close() }
-                    drawPath(p, Color(0xFFE8E8E8))
-                }
-            }
-            // Labels: one Text per major tick, positioned by fraction
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 var t = 0L
                 while (t < totalMs) {
                     val x = maxWidth * (t.toFloat() / totalMs)
                     val s = t / 1000
                     Text(
-                        if (s < 60) "$s" else "%d:%02d".format(s / 60, s % 60),
-                        color = Pal.text, fontSize = 10.sp,
-                        modifier = Modifier.offset(x = x + 3.dp, y = 1.dp),
+                        if (s < 60) "${s}s" else "%d:%02d".format(s / 60, s % 60), style = Type.tick,
+                        modifier = Modifier.offset(x = x + 4.dp, y = 4.dp),
                     )
                     t += step
+                }
+            }
+            val head = if (recording) Pal.rec else Pal.text
+            Canvas(Modifier.fillMaxSize()) {
+                val minor = step / 4
+                var t = minor
+                while (t < totalMs) {
+                    val x = t.toFloat() / totalMs * size.width
+                    val major = t % step == 0L
+                    val top = if (major) size.height * 0.15f else size.height * 0.72f
+                    drawLine(if (major) Pal.text3 else Pal.control, Offset(x, top), Offset(x, size.height), strokeWidth = 1.dp.toPx())
+                    t += minor
+                }
+                if (playhead != null) {
+                    val px = (playhead().toFloat() / totalMs * size.width).coerceIn(0f, size.width)
+                    val w = 10.dp.toPx(); val h = 8.dp.toPx()
+                    val p = Path().apply {
+                        moveTo(px - w / 2, size.height - h); lineTo(px + w / 2, size.height - h); lineTo(px, size.height); close()
+                    }
+                    drawPath(p, head)
                 }
             }
         }
@@ -113,113 +129,128 @@ fun TrackLane(
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val color = Pal.region(index)
+    val hue = Pal.track(index)
+    val headerBg by animateColorAsState(if (selected) Pal.raised else Pal.surface, Motion.quick(), label = "hdr")
+    val laneBg by animateColorAsState(if (selected) Pal.surface else Pal.lane, Motion.quick(), label = "lane")
+    val mark by animateFloatAsState(if (selected) 1f else 0f, Motion.quick(), label = "mark")
     Row(
-        Modifier.fillMaxWidth().height(LANE_HEIGHT)
-            .pointerInput(Unit) { detectTapGestures(onTap = { onSelect() }, onLongPress = { if (editable) menu = true }) },
+        Modifier.fillMaxWidth().height(LANE_HEIGHT).padding(bottom = 1.dp)
+            .pointerInput(Unit) { detectTapGestures(onTap = { onSelect() }, onLongPress = { if (editable) menu = true }) }
+            .semantics { stateDescription = if (selected) "Selected" else "" },
     ) {
-        // Track header
-        Row(
-            Modifier.width(HEADER_WIDTH).fillMaxHeight()
-                .background(if (selected) Pal.headerSel else Pal.header),
-        ) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(color))
-            Text(
-                "${index + 1}", color = Pal.text2, fontSize = 11.sp,
-                modifier = Modifier.width(20.dp).align(Alignment.CenterVertically).padding(start = 6.dp),
+        // Header
+        Box(Modifier.width(HEADER_WIDTH).fillMaxHeight().background(headerBg)) {
+            // selection mark: a short accent bar, not a painted row
+            Box(
+                Modifier.align(Alignment.CenterStart).width(3.dp).height(32.dp)
+                    .graphicsLayer { alpha = mark; scaleY = 0.6f + 0.4f * mark }
+                    .clip(RoundedCornerShape(topEnd = 2.dp, bottomEnd = 2.dp)).background(Pal.accent),
             )
-            Column(Modifier.weight(1f).padding(top = 7.dp, end = 6.dp, bottom = 7.dp)) {
-                Box {
-                    Text(
-                        track.name, color = Pal.text, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(enabled = editable) { menu = true },
-                    )
-                    DropdownMenu(menu, { menu = false }, containerColor = Pal.header) {
-                        DropdownMenuItem({ Text("Rename…") }, { menu = false; onRename() })
-                        DropdownMenuItem({ Text("Delete…", color = Pal.rec) }, { menu = false; onDelete() })
+            Column(Modifier.fillMaxSize().padding(start = 10.dp, end = 4.dp, top = 10.dp, bottom = 4.dp)) {
+                Row(Modifier.padding(start = 4.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(6.dp).clip(CircleShape).background(if (track.muted) Pal.text3 else hue))
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.weight(1f)) {
+                        Text(
+                            track.name, style = Type.trackName, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (track.muted) Pal.text2 else Pal.text,
+                            modifier = Modifier.clickable(enabled = editable, onClickLabel = "Track options") { menu = true },
+                        )
+                        AppMenu(menu, { menu = false }) {
+                            AppMenuItem("Rename…", { menu = false; onRename() }, leading = Icons.Rounded.Edit)
+                            AppMenuItem("Delete…", { menu = false; onDelete() }, leading = Icons.Rounded.Delete, destructive = true)
+                        }
                     }
                 }
-                Spacer(Modifier.weight(1f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    HeaderButton("M", track.muted, Pal.mute, onMute)
-                    Spacer(Modifier.width(4.dp))
-                    HeaderButton("S", track.solo, Pal.solo, onSolo)
+                Spacer(Modifier.height(4.dp))
+                Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    ToggleChip("M", "Mute", track.muted, Pal.text2, onMute)
+                    ToggleChip("S", "Solo", track.solo, Pal.solo, onSolo)
                     Spacer(Modifier.weight(1f))
-                    Knob("Pan", track.pan, -1f..1f, 0f, { "" }, onPan, size = 24.dp, showText = false, accent = Pal.text)
+                    Knob("Pan", track.pan, -1f..1f, 0f, ::fmtPan, onPan, Modifier.size(40.dp), size = 28.dp, showText = false)
                 }
-                Spacer(Modifier.height(6.dp))
-                VolumeSlider(track.volume, onVolume, Modifier.fillMaxWidth().height(14.dp))
+                VolumeSlider(track.volume, onVolume, Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 4.dp))
             }
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.divider))
-        // Lane with region
-        Box(Modifier.weight(1f).fillMaxHeight().background(Pal.lane).drawWithCache {
-            onDrawBehind { grid(totalMs) }
-        }) {
+        // Timeline
+        Box(Modifier.weight(1f).fillMaxHeight().background(laneBg).drawBehind { grid(totalMs) }) {
             if (totalMs > 0 && trackMs > 0) {
                 Region(
-                    track.name, peaks, color, selected, track.muted,
+                    track.name, peaks, hue, selected, track.muted,
                     Modifier.fillMaxWidth((trackMs.toFloat() / totalMs).coerceIn(0.01f, 1f))
-                        .fillMaxHeight().padding(vertical = 3.dp),
+                        .fillMaxHeight().padding(vertical = REGION_INSET),
                 )
             }
             if (playhead != null && totalMs > 0) {
-                Canvas(Modifier.fillMaxSize()) { playheadLine(playhead(), totalMs) }
+                Canvas(Modifier.fillMaxSize()) { playheadLine(playhead(), totalMs, Pal.text) }
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.divider))
 }
 
 @Composable
-private fun Region(name: String, peaks: FloatArray?, base: Color, selected: Boolean, muted: Boolean, modifier: Modifier) {
-    val shape = RoundedCornerShape(3.dp)
-    val alpha = if (muted) 0.4f else 1f
-    val body = if (selected) androidx.compose.ui.graphics.lerp(base, Color.White, 0.15f) else base
-    Column(modifier.clip(shape).background(body.copy(alpha = alpha))) {
-        Text(
-            name, color = Color(0xFF10141A).copy(alpha = 0.9f * alpha), fontSize = 10.sp, maxLines = 1,
-            overflow = TextOverflow.Clip,
-            modifier = Modifier.fillMaxWidth().background(Pal.regionTitle(body).copy(alpha = alpha))
-                .padding(horizontal = 4.dp, vertical = 1.dp),
-        )
+private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boolean, muted: Boolean, modifier: Modifier) {
+    val fill by animateFloatAsState(if (selected) 0.16f else 0.09f, Motion.quick(), label = "fill")
+    val edge by animateFloatAsState(if (selected) 0.6f else 0f, Motion.quick(), label = "edge")
+    val tint = if (muted) Pal.text3 else hue
+    Box(
+        modifier.clip(Radius.region)
+            .drawBehind { drawRect(tint.copy(alpha = if (muted) 0.05f else fill)) }
+            .border(1.dp, tint.copy(alpha = edge), Radius.region),
+    ) {
         Spacer(
-            Modifier.fillMaxSize().drawWithCache {
+            Modifier.fillMaxSize().padding(top = 18.dp, bottom = 4.dp).drawWithCache {
                 val w = size.width; val h = size.height
                 val wave = Path()
                 if (peaks != null && peaks.isNotEmpty()) {
-                    val mid = h / 2; val amp = h / 2 * 0.9f
-                    val step = 1.5.dp.toPx()
-                    var x = 0.5f
+                    val mid = h / 2; val amp = h / 2 * 0.92f
+                    val step = 2.5.dp.toPx()
+                    var x = step / 2
                     while (x < w) {
-                        val i = ((x / w) * peaks.size).toInt().coerceIn(0, peaks.size - 1)
-                        val a = maxOf(peaks[i] * amp, 0.5f)
+                        // max of the peaks under this column, so transients survive downsampling
+                        val i0 = ((x - step / 2) / w * peaks.size).toInt().coerceIn(0, peaks.size - 1)
+                        val i1 = ((x + step / 2) / w * peaks.size).toInt().coerceIn(i0, peaks.size - 1)
+                        var p = 0f
+                        for (i in i0..i1) if (peaks[i] > p) p = peaks[i]
+                        val a = maxOf(p * amp, 0.75f)
                         wave.moveTo(x, mid - a); wave.lineTo(x, mid + a)
                         x += step
                     }
                 }
-                val stroke = Stroke(1.dp.toPx())
-                val c = Color.White.copy(alpha = 0.85f * alpha)
-                onDrawBehind { drawPath(wave, c, style = stroke) }
+                val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
+                val line = Color.White.copy(alpha = 0.06f)
+                val c = tint.copy(alpha = if (muted) 0.6f else 0.95f)
+                onDrawBehind {
+                    drawLine(line, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1.dp.toPx())
+                    drawPath(wave, c, style = stroke)
+                }
             },
+        )
+        Text(
+            name, style = Type.caption.copy(fontSize = 11.sp), color = if (muted) Pal.text3 else Pal.text2,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp, top = 3.dp, end = 8.dp),
         )
     }
 }
 
+/** M / S toggle: 40 dp touch target around a compact visual. */
 @Composable
-private fun HeaderButton(label: String, on: Boolean, onColor: Color, onClick: () -> Unit) {
+private fun ToggleChip(label: String, name: String, on: Boolean, onColor: Color, onClick: () -> Unit) {
+    val bg by animateColorAsState(if (on) onColor else Pal.control, Motion.quick(), label = "chip")
+    val fg by animateColorAsState(if (on) Pal.onLight else Pal.text2, Motion.quick(), label = "chipfg")
     Box(
-        Modifier.size(22.dp, 18.dp).clip(RoundedCornerShape(3.dp))
-            .background(if (on) onColor else Color(0xFF2A2A2D))
-            .clickable(onClick = onClick),
+        Modifier.size(40.dp).pressable(role = Role.Switch, onClick = onClick)
+            .semantics { contentDescription = name; stateDescription = if (on) "On" else "Off" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = if (on) Color.Black else Pal.text2)
+        Box(Modifier.size(32.dp, 26.dp).clip(Radius.small).background(bg), contentAlignment = Alignment.Center) {
+            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = fg)
+        }
     }
 }
 
-/** Logic's green fader: drag horizontally, double-tap resets to 100 %. Range 0..1.5. */
+/** Horizontal fader: drag anywhere on it, double-tap resets to 100 %. Range 0..1.5. */
 @Composable
 fun VolumeSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier) {
     val cur by rememberUpdatedState(value)
@@ -227,47 +258,57 @@ fun VolumeSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier) {
     Canvas(
         modifier
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { _, dx -> change((cur + dx / size.width * 1.5f).coerceIn(0f, 1.5f)) }
+                detectHorizontalDragGestures { c, dx -> c.consume(); change((cur + dx / size.width * 1.5f).coerceIn(0f, 1.5f)) }
             }
-            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { change(1f) }) },
+            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { change(1f) }) }
+            .semantics { contentDescription = "Volume ${(value * 100).roundToInt()} percent" },
     ) {
-        val h = size.height; val track = 5.dp.toPx()
-        val y = (h - track) / 2
-        val frac = (value / 1.5f).coerceIn(0f, 1f)
-        val x = frac * size.width
-        drawRoundRect(Color(0xFF1A1A1C), Offset(0f, y), Size(size.width, track), CornerRadius(track / 2))
-        drawRoundRect(
-            Brush.horizontalGradient(listOf(Color(0xFF2FA84A), Pal.meterGreen)),
-            Offset(0f, y), Size(x, track), CornerRadius(track / 2),
-        )
+        val h = size.height; val bar = 3.dp.toPx()
+        val r = 6.dp.toPx()
+        val usable = size.width - 2 * r
+        val y = (h - bar) / 2
+        val x = r + (value / 1.5f).coerceIn(0f, 1f) * usable
+        drawRoundRect(Pal.control, Offset(r, y), Size(usable, bar), CornerRadius(bar / 2))
+        drawRoundRect(Pal.accent.copy(alpha = 0.85f), Offset(r, y), Size(x - r, bar), CornerRadius(bar / 2))
         // unity mark
-        val ux = size.width / 1.5f
-        drawLine(Pal.text2, Offset(ux, y - 2f), Offset(ux, y + track + 2f), strokeWidth = 1f)
-        val r = h / 2 * 0.85f
-        drawCircle(Brush.verticalGradient(listOf(Color(0xFFE0E0E3), Color(0xFF9A9AA0))), r, Offset(x.coerceIn(r, size.width - r), h / 2))
+        val ux = r + usable / 1.5f
+        drawLine(Pal.text3, Offset(ux, y - 3.dp.toPx()), Offset(ux, y + bar + 3.dp.toPx()), strokeWidth = 1.dp.toPx())
+        drawCircle(Pal.text, r, Offset(x, h / 2))
     }
 }
 
 @Composable
 fun RecordingLane(index: Int, recMs: () -> Long, totalMs: Long) {
-    Row(Modifier.fillMaxWidth().height(LANE_HEIGHT)) {
-        Row(Modifier.width(HEADER_WIDTH).fillMaxHeight().background(Pal.headerSel)) {
-            Box(Modifier.width(4.dp).fillMaxHeight().background(Pal.rec))
-            Text("${index + 1}", color = Pal.text2, fontSize = 11.sp,
-                modifier = Modifier.width(20.dp).align(Alignment.CenterVertically).padding(start = 6.dp))
-            Text("● Recording", color = Pal.rec, fontSize = 13.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 7.dp))
+    Row(Modifier.fillMaxWidth().height(LANE_HEIGHT).padding(bottom = 1.dp)) {
+        Column(
+            Modifier.width(HEADER_WIDTH).fillMaxHeight().background(Pal.raised)
+                .padding(start = 14.dp, end = 8.dp, top = 12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PulseDot(size = 7.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Recording", style = Type.trackName, color = Pal.rec, maxLines = 1)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Track ${index + 1}", style = Type.caption, color = Pal.text3)
         }
-        Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.divider))
         Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.lane)) {
             grid(totalMs)
-            val pad = 3.dp.toPx()
+            val pad = REGION_INSET.toPx()
             val ms = recMs()
             val w = (ms.toFloat() / totalMs * size.width).coerceIn(2f, size.width)
-            drawRoundRect(Pal.rec.copy(alpha = 0.85f), Offset(0f, pad), Size(w, size.height - 2 * pad), CornerRadius(3.dp.toPx()))
-            drawRect(androidx.compose.ui.graphics.lerp(Pal.rec, Color.White, 0.4f), Offset(0f, pad), Size(w, 14.dp.toPx()))
-            playheadLine(ms, totalMs)
+            val cr = CornerRadius(10.dp.toPx())
+            drawRoundRect(Pal.rec.copy(alpha = 0.12f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr)
+            drawRoundRect(
+                Pal.rec.copy(alpha = 0.55f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr,
+                style = Stroke(1.dp.toPx()),
+            )
+            playheadLine(ms, totalMs, Pal.rec)
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.divider))
+}
+
+fun fmtPan(p: Float): String {
+    val v = (p * 64).roundToInt()
+    return when { v == 0 -> "C"; v < 0 -> "L${-v}"; else -> "R$v" }
 }

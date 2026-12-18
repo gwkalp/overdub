@@ -11,17 +11,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** Logic-style rotary knob: drag up/down to turn, double-tap to reset. */
+private const val START = 135f
+private const val SWEEP = 270f
+
+/**
+ * Rotary control. Drag vertically anywhere on the control (label and value
+ * included), double-tap to reset. The drawing reads [value] directly, so the
+ * arc follows the finger with no animation lag.
+ */
 @Composable
 fun Knob(
     label: String,
@@ -31,60 +41,82 @@ fun Knob(
     format: (Float) -> String,
     onChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 44.dp,
+    size: Dp = 52.dp,
     enabled: Boolean = true,
     accent: Color = Pal.accent,
     showText: Boolean = true,
 ) {
     val cur by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
-    val fullTurnPx = with(LocalDensity.current) { 200.dp.toPx() }
     val span = range.endInclusive - range.start
-    val bipolar = range.start < 0f && range.endInclusive > 0f
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        if (showText) {
-            Text(label, color = Pal.text2, fontSize = 11.sp)
-            Spacer(Modifier.height(2.dp))
+    val gestures = Modifier
+        .pointerInput(enabled, range) {
+            if (!enabled) return@pointerInput
+            val full = 220.dp.toPx()
+            detectVerticalDragGestures { c, dy ->
+                c.consume()
+                change((cur - dy / full * span).coerceIn(range.start, range.endInclusive))
+            }
         }
-        Canvas(
-            Modifier.size(size)
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectVerticalDragGestures { _, dy ->
-                        change((cur - dy / fullTurnPx * span).coerceIn(range.start, range.endInclusive))
-                    }
-                }
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    detectTapGestures(onDoubleTap = { change(default) })
-                },
-        ) {
-            val stroke = 3.dp.toPx()
-            val r = this.size.minDimension / 2
-            val arcInset = stroke / 2
-            val arcSize = Size(this.size.width - stroke, this.size.height - stroke)
+        .pointerInput(enabled, default) {
+            if (!enabled) return@pointerInput
+            detectTapGestures(onDoubleTap = { change(default) })
+        }
+    Column(
+        modifier.then(gestures).semantics { contentDescription = "$label ${format(value)}" }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (showText) {
+            Text(label.uppercase(), style = Type.label, maxLines = 1)
+            Spacer(Modifier.height(6.dp))
+        }
+        Canvas(Modifier.size(size)) {
             val frac = ((value - range.start) / span).coerceIn(0f, 1f)
-            drawArc(Color(0xFF151517), 135f, 270f, false, Offset(arcInset, arcInset), arcSize,
-                style = Stroke(stroke, cap = StrokeCap.Round))
-            val startAngle = if (bipolar) 270f else 135f
-            val sweep = if (bipolar) (frac - 0.5f) * 270f else frac * 270f
-            drawArc(accent, startAngle, sweep, false, Offset(arcInset, arcInset), arcSize,
-                style = Stroke(stroke, cap = StrokeCap.Round))
-            val bodyR = r - stroke * 2.2f
-            drawCircle(Pal.knobBody, bodyR)
-            drawCircle(Color(0x55000000), bodyR, style = Stroke(1.dp.toPx()))
-            val ang = Math.toRadians((135f + frac * 270f).toDouble())
-            val c = center
+            val bipolar = range.start < 0f && range.endInclusive > 0f
+            val origin = if (bipolar) (0f - range.start) / span else 0f
+            val atRest = abs(value - default) < span * 0.004f
+            val sw = (this.size.minDimension * 0.075f).coerceAtLeast(2.dp.toPx())
+            val r = this.size.minDimension / 2 - sw / 2
+            val tl = Offset(center.x - r, center.y - r)
+            val arcSize = Size(r * 2, r * 2)
+            val stroke = Stroke(sw, cap = StrokeCap.Round)
+            // track
+            drawArc(Pal.control, START, SWEEP, false, tl, arcSize, style = stroke)
+            // value, from the neutral position
+            val a0 = START + SWEEP * origin
+            val a1 = START + SWEEP * frac
+            if (abs(a1 - a0) > 0.5f) {
+                drawArc(
+                    if (enabled) accent else Pal.text3, minOf(a0, a1), abs(a1 - a0), false, tl, arcSize, style = stroke,
+                )
+            }
+            // neutral tick for bipolar knobs
+            if (bipolar) {
+                val rad = (a0 * PI / 180).toFloat()
+                val o = r + sw * 1.2f
+                drawCircle(Pal.text3, sw * 0.32f, Offset(center.x + cos(rad) * o, center.y + sin(rad) * o))
+            }
+            // body
+            val body = r - sw * 1.6f
+            drawCircle(Pal.raised, body, center)
+            drawCircle(Pal.hairline, body, center, style = Stroke(1.dp.toPx()))
+            // indicator
+            val rad = (a1 * PI / 180).toFloat()
+            val dir = Offset(cos(rad), sin(rad))
             drawLine(
-                Pal.text,
-                Offset(c.x + (bodyR * 0.35f * cos(ang)).toFloat(), c.y + (bodyR * 0.35f * sin(ang)).toFloat()),
-                Offset(c.x + (bodyR * 0.9f * cos(ang)).toFloat(), c.y + (bodyR * 0.9f * sin(ang)).toFloat()),
-                strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
+                if (atRest) Pal.text2 else Pal.text,
+                center + dir * (body * 0.38f), center + dir * (body * 0.86f),
+                strokeWidth = sw * 0.75f, cap = StrokeCap.Round,
             )
+            drawCircle(Pal.control, body * 0.16f, center)
         }
         if (showText) {
-            Spacer(Modifier.height(2.dp))
-            Text(format(value), color = accent, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                format(value), style = Type.value, maxLines = 1, textAlign = TextAlign.Center,
+                color = if (abs(value - default) < span * 0.004f) Pal.text2 else Pal.text,
+            )
         }
     }
 }

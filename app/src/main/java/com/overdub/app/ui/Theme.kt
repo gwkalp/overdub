@@ -1,69 +1,97 @@
 package com.overdub.app.ui
 
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
+/**
+ * Overdub design tokens. Warm graphite surfaces separated by small tonal steps,
+ * one cool accent, a controlled coral for recording, and amber only for solo.
+ */
 object Pal {
-    // Control bar (light metal) and its dark sub-bar
-    // Two greys, as in Logic: the bar itself, and the darker pill the transport buttons sit on
-    val ctrlTop = Color(0xFFA6A4A6)
-    val ctrlBottom = Color(0xFFA6A4A6)
-    val ctrlPill = Color(0xFF9A9D99)
-    val ctrlIcon = Color(0xFF3A3A3E)
-    val subBar = Color(0xFF2C2C2F)
-    // Main area
-    val bg = Color(0xFF1E1E20)
-    val lane = Color(0xFF29292C)
-    val grid = Color(0xFF333337)
-    val ruler = Color(0xFF2F2F33)
-    val header = Color(0xFF3E3E42)
-    val headerSel = Color(0xFF57575C)
-    val divider = Color(0xFF161618)
-    // LCD
-    val lcdBg = Color(0xFF16181C)
-    val lcdText = Color(0xFFDDE6EE)
-    val lcdDim = Color(0xFF4A5058)
+    // Surfaces, darkest to lightest
+    val bg = Color(0xFF111012)        // app background, timeline gaps
+    val lane = Color(0xFF17161A)      // timeline lanes
+    val surface = Color(0xFF1C1B1F)   // top area, track headers
+    val raised = Color(0xFF242327)    // selected header, editor, menus
+    val control = Color(0xFF2E2D32)   // buttons, knob bodies
+    val hairline = Color(0x0FFFFFFF)  // 6 % white: the only "line" colour
+    val grid = Color(0x09FFFFFF)
+
+    // Text
+    val text = Color(0xFFF2F1F4)
+    val text2 = Color(0xFFA3A1A8)
+    val text3 = Color(0xFF68666D)
+
     // Accents
-    val play = Color(0xFF2DBE4E)
-    val rec = Color(0xFFE5413B)
-    val mute = Color(0xFF4EA3F0)   // Logic: active M is blue
-    val solo = Color(0xFFF2C230)   // active S is yellow
-    val accent = Color(0xFFF2C230) // editor yellow
-    val meterGreen = Color(0xFF3FD15A)
-    val text = Color(0xFFE6E6E6)
-    val text2 = Color(0xFF9A9AA0)
-    // Bottom editor
-    val editor = Color(0xFF232325)
-    val editorBox = Color(0xFF1A1A1C)
+    val accent = Color(0xFF6CCBE4)    // cool cyan: playback, knobs, focus
+    val rec = Color(0xFFFF6157)       // coral: record only
+    val solo = Color(0xFFF0B755)      // amber: solo only
+    val onLight = Color(0xFF141316)
 
-    // Region colours cycle per track like Logic's track colours (cyan → blue → indigo → violet)
-    val regionColors = listOf(
-        Color(0xFF2FC7CF), Color(0xFF3196E6), Color(0xFF3F62E4), Color(0xFF6A47DD),
+    // Calm per-track hues, used for waveforms, never as large solid blocks
+    val trackColors = listOf(
+        Color(0xFF6CC0CE), Color(0xFF85A6E6), Color(0xFFA592E3),
+        Color(0xFFD893B6), Color(0xFF8CC6A0), Color(0xFFDDB57F),
     )
-    fun region(index: Int) = regionColors[index % regionColors.size]
-    fun regionTitle(c: Color) = lerp(c, Color.White, 0.45f)
+    fun track(index: Int) = trackColors[index % trackColors.size]
+}
 
-    val ctrlBar = Brush.verticalGradient(listOf(ctrlTop, ctrlBottom))
-    val knobBody = Brush.verticalGradient(listOf(Color(0xFF55555B), Color(0xFF2A2A2E)))
+object Radius {
+    val small = RoundedCornerShape(8.dp)    // chips, M/S
+    val region = RoundedCornerShape(10.dp)  // timeline regions
+    val group = RoundedCornerShape(16.dp)   // control groups, settings sections
+    val sheet = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    val dialog = RoundedCornerShape(22.dp)
+}
+
+object Type {
+    private const val TNUM = "tnum"
+    val title = TextStyle(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp, color = Pal.text)
+    val time = TextStyle(fontSize = 34.sp, fontWeight = FontWeight.Light, letterSpacing = (-0.6).sp, fontFeatureSettings = TNUM, color = Pal.text)
+    val trackName = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium, letterSpacing = (-0.1).sp, color = Pal.text)
+    val body = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, color = Pal.text2)
+    val caption = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Pal.text2)
+    val label = TextStyle(fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.6.sp, color = Pal.text3)
+    val value = TextStyle(fontSize = 13.sp, fontWeight = FontWeight.Medium, fontFeatureSettings = TNUM, color = Pal.text)
+    val tick = TextStyle(fontSize = 10.sp, fontFeatureSettings = TNUM, color = Pal.text3)
+}
+
+/** One easing for everything; short for state changes, longer for panels. */
+object Motion {
+    val easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    const val SHORT = 180
+    const val PANEL = 300
+    fun <T> quick(): TweenSpec<T> = tween(SHORT, easing = easing)
+    fun <T> panel(): TweenSpec<T> = tween(PANEL, easing = easing)
 }
 
 @Composable
 fun OverdubTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Pal.regionColors[1],
-            onPrimary = Color.White,
+            primary = Pal.accent,
+            onPrimary = Pal.onLight,
             secondary = Pal.accent,
             background = Pal.bg,
-            surface = Pal.header,
-            surfaceVariant = Pal.header,
+            surface = Pal.raised,
+            surfaceVariant = Pal.control,
+            surfaceContainer = Pal.raised,
+            surfaceContainerHigh = Pal.raised,
             onBackground = Pal.text,
             onSurface = Pal.text,
             onSurfaceVariant = Pal.text2,
+            outline = Pal.text3,
+            outlineVariant = Pal.hairline,
             error = Pal.rec,
         ),
         content = content,

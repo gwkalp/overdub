@@ -5,6 +5,16 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import com.overdub.app.ui.Motion
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -24,6 +34,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+        )
         setContent {
             OverdubTheme { App() }
         }
@@ -87,7 +101,17 @@ class MainActivity : ComponentActivity() {
             if (uri != null) vm.importUri(uri)
         }
 
-        if (showSettings) {
+        val spec = tween<Float>(240, easing = Motion.easing)
+        val slide = tween<androidx.compose.ui.unit.IntOffset>(240, easing = Motion.easing)
+        AnimatedContent(
+            showSettings, label = "screen",
+            transitionSpec = {
+                val dir = if (targetState) 1 else -1
+                (fadeIn(spec) + slideInHorizontally(slide) { dir * it / 12 }) togetherWith
+                    (fadeOut(spec) + slideOutHorizontally(slide) { -dir * it / 12 })
+            },
+        ) { settings ->
+        if (settings) {
             SettingsScreen(
                 mode = mode, btMode = bt, btLatency = btLat, wiredLatency = wiredLat, snackbar = snackbar,
                 onBtLatency = vm::setBtLatency, onWiredLatency = vm::setWiredLatency,
@@ -111,6 +135,7 @@ class MainActivity : ComponentActivity() {
                 onNewProject = vm::newProject, onOpenProject = vm::openProject,
                 onRenameProject = vm::renameProject, onDeleteProject = vm::deleteProject,
             )
+        }
         }
     }
 }
