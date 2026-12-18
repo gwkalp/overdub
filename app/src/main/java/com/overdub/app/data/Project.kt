@@ -13,6 +13,10 @@ data class Track(
     val volume: Float = 1f,
     val pan: Float = 0f,
     val muted: Boolean = false,
+    val eqLow: Float = 0f,
+    val eqMid: Float = 0f,
+    val eqHigh: Float = 0f,
+    val reverb: Float = 0f,
 )
 
 class ProjectStore(private val dir: File) {

@@ -29,3 +29,13 @@ class ProjectStoreTest {
         assertEquals(d.resolve("tracks/x.wav"), ProjectStore(d).trackFile(Track("x", "n", "x.wav")))
     }
 }
+
+class ProjectStoreV1Test {
+    @Test fun load_v1Json_defaults() {
+        val d = java.nio.file.Files.createTempDirectory("projv1").toFile()
+        d.resolve("project.json").writeText("""[{"id":"a","name":"Kanal 1","fileName":"a.wav","volume":0.5}]""")
+        val t = ProjectStore(d).load().single()
+        assertEquals(0.5f, t.volume)
+        assertEquals(0f, t.eqLow); assertEquals(0f, t.eqMid); assertEquals(0f, t.eqHigh); assertEquals(0f, t.reverb)
+    }
+}

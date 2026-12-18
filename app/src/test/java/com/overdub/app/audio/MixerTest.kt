@@ -47,3 +47,42 @@ class MixerTest {
         assertEquals(1f, out[0], 1e-6f)
     }
 }
+
+class StatefulMixerTest {
+    private fun noise(n: Int, seed: Int) = java.util.Random(seed.toLong()).let { r -> ShortArray(n) { (r.nextGaussian() * 6000).toInt().toShort() } }
+
+    @Test fun mixer_flat_equalsMixInto() {
+        val tracks = listOf(
+            TrackMix(PcmData(44100, 1, noise(3000, 1)), 0.8f, -0.3f, false, id = "a"),
+            TrackMix(PcmData(44100, 2, noise(6000, 2)), 1.2f, 0.5f, false, id = "b"),
+        )
+        val m = Mixer(44100)
+        for (start in listOf(0, 1024, 2048)) {
+            val a = FloatArray(2048); val b = FloatArray(2048)
+            mixInto(a, tracks, start, 1024)
+            m.render(b, tracks, start, 1024)
+            for (i in a.indices) assertEquals(a[i], b[i], 1e-5f)
+        }
+    }
+
+    @Test fun mixer_reverbLoud_clampedFinite() {
+        val tracks = List(6) { TrackMix(PcmData(44100, 1, noise(44100, it)), 1.5f, 0f, false, id = "t$it", eqLow = 12f, eqHigh = 12f, reverb = 1f) }
+        val m = Mixer(44100)
+        val out = FloatArray(2048)
+        var f = 0
+        while (f < 44100) {
+            m.render(out, tracks, f, 1024)
+            assertTrue(out.all { it.isFinite() && it in -1f..1f })
+            f += 1024
+        }
+    }
+
+    @Test fun mixer_dropsStateForRemovedTracks() {
+        val m = Mixer(44100)
+        val a = TrackMix(PcmData(44100, 1, noise(4096, 3)), 1f, 0f, false, id = "a", eqLow = 12f)
+        m.render(FloatArray(2048), listOf(a), 0, 1024)
+        assertEquals(setOf("a"), m.stateIds())
+        m.render(FloatArray(2048), emptyList(), 1024, 1024)
+        assertTrue(m.stateIds().isEmpty())
+    }
+}
