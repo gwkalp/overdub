@@ -8,9 +8,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,7 +22,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -44,6 +45,9 @@ fun Toolbar(
     onImport: () -> Unit,
     onShare: () -> Unit,
     onSettings: () -> Unit,
+    hasSelection: Boolean,
+    onRenameSelected: () -> Unit,
+    onDeleteSelected: () -> Unit,
 ) {
     val idle = mode == Mode.Idle
     Column(Modifier.fillMaxWidth()) {
@@ -60,18 +64,58 @@ fun Toolbar(
             Spacer(Modifier.width(6.dp))
             Lcd(mode, positionMs, btMode, Modifier.weight(1f))
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF6E6E73)))
-        // Dark sub-bar: switches, meter, tools
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF5A5A5E)))
+        // Second bar, as Logic's "Edit · Functions · View" row, with the control bar's shadow falling on it
+        Box(Modifier.fillMaxWidth()) {
+            Row(
+                Modifier.fillMaxWidth().background(Pal.subBar).padding(start = 6.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                MenuButton("File", enabled = idle, items = listOf(
+                    "Import Audio…" to onImport,
+                    "Share Mix…" to onShare.takeIf { hasTracks },
+                ))
+                MenuButton("Track", enabled = idle && hasSelection, items = listOf(
+                    "Rename…" to onRenameSelected,
+                    "Delete…" to onDeleteSelected,
+                ))
+                MenuButton("View", enabled = idle, items = listOf(
+                    "Latency Settings…" to onSettings,
+                ))
+                Spacer(Modifier.weight(1f))
+                Toggle("BT", btMode, idle) { onBtMode(!btMode) }
+                Spacer(Modifier.width(6.dp))
+                Meter(level, Modifier.width(72.dp).height(8.dp))
+            }
+            Box(
+                Modifier.fillMaxWidth().height(7.dp)
+                    .background(Brush.verticalGradient(listOf(Color(0x8C000000), Color.Transparent))),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuButton(title: String, enabled: Boolean, items: List<Pair<String, (() -> Unit)?>>) {
+    var open by remember { mutableStateOf(false) }
+    Box {
         Row(
-            Modifier.fillMaxWidth().background(Pal.subBar).padding(horizontal = 8.dp, vertical = 3.dp),
+            Modifier.clip(RoundedCornerShape(4.dp)).clickable(enabled = enabled) { open = true }
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Toggle("BT", btMode, idle) { onBtMode(!btMode) }
-            Meter(level, Modifier.weight(1f).height(10.dp))
-            SmallTool(Icons.Default.Add, "Dosya ekle", idle, onImport)
-            SmallTool(Icons.Default.IosShare, "Paylaş", idle && hasTracks, onShare)
-            SmallTool(Icons.Default.Settings, "Ayarlar", idle, onSettings)
+            Text(title, color = if (enabled) Pal.text else Pal.text2.copy(alpha = 0.5f), fontSize = 13.sp)
+            Icon(Icons.Default.KeyboardArrowDown, null, tint = Pal.text2, modifier = Modifier.size(14.dp))
+        }
+        DropdownMenu(open, { open = false }, containerColor = Pal.header) {
+            for ((label, action) in items) {
+                DropdownMenuItem(
+                    text = { Text(label, fontSize = 14.sp) },
+                    enabled = action != null,
+                    onClick = { open = false; action?.invoke() },
+                )
+            }
         }
     }
 }
@@ -115,17 +159,17 @@ private fun Lcd(mode: Mode, position: () -> Long, btMode: Boolean, modifier: Mod
     ) {
         LcdTime(position, Modifier.weight(1.6f))
         LcdDivider()
-        LcdCell(if (btMode) "BT" else "KABLO", "ÇIKIŞ", Modifier.weight(1f))
+        LcdCell(if (btMode) "BT" else "WIRED", "OUTPUT", Modifier.weight(1f))
         LcdDivider()
         val (status, color) = when (mode) {
-            Mode.Recording -> "KAYIT" to Pal.rec
-            Mode.Playing -> "ÇALIYOR" to Pal.play
-            Mode.Calibrating -> "ÖLÇÜM" to Pal.accent
+            Mode.Recording -> "REC" to Pal.rec
+            Mode.Playing -> "PLAYING" to Pal.play
+            Mode.Calibrating -> "CALIB" to Pal.accent
             Mode.Busy -> "…" to Pal.lcdText
             is Mode.Exporting -> "%${(mode.progress * 100).toInt()}" to Pal.accent
-            Mode.Idle -> "HAZIR" to Pal.lcdText
+            Mode.Idle -> "READY" to Pal.lcdText
         }
-        LcdCell(status, "DURUM", Modifier.weight(1.2f), color)
+        LcdCell(status, "STATUS", Modifier.weight(1.2f), color)
     }
 }
 
@@ -145,8 +189,8 @@ private fun LcdTime(position: () -> Long, modifier: Modifier) {
             fontFamily = FontFamily.Monospace, fontSize = 22.sp, fontWeight = FontWeight.Medium,
         )
         Row {
-            Text("DK", color = Pal.text2, fontSize = 8.sp, modifier = Modifier.padding(end = 18.dp))
-            Text("SN", color = Pal.text2, fontSize = 8.sp)
+            Text("MIN", color = Pal.text2, fontSize = 8.sp, modifier = Modifier.padding(end = 18.dp))
+            Text("SEC", color = Pal.text2, fontSize = 8.sp)
         }
     }
 }
@@ -189,12 +233,3 @@ private fun Toggle(text: String, on: Boolean, enabled: Boolean, onClick: () -> U
     )
 }
 
-@Composable
-private fun SmallTool(icon: ImageVector, desc: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier.size(34.dp).clip(RoundedCornerShape(6.dp)).clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, desc, tint = if (enabled) Pal.text else Pal.text2.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
-    }
-}

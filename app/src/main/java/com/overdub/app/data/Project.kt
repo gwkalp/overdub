@@ -37,7 +37,7 @@ class ProjectStore(private val dir: File) {
         val tmp = File(dir, "project.json.tmp")
         synchronized(this) {
             tmp.writeText(json.encodeToString(tracks))
-            if (!tmp.renameTo(file)) throw java.io.IOException("project.json yazılamadı")
+            if (!tmp.renameTo(file)) throw java.io.IOException("couldn't write project.json")
         }
     }
 

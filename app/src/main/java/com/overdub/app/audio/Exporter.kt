@@ -66,7 +66,7 @@ suspend fun exportM4a(tracks: List<TrackMix>, out: File, onProgress: (Float) -> 
                 }
                 val oi = codec.dequeueOutputBuffer(info, 10_000)
                 if (oi == MediaCodec.INFO_TRY_AGAIN_LATER && inDone) {
-                    if (++stalls > 300) throw IllegalStateException("kodlayıcı yanıt vermiyor")
+                    if (++stalls > 300) throw IllegalStateException("encoder not responding")
                 } else stalls = 0
                 if (oi == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                     muxTrack = muxer.addTrack(codec.outputFormat)

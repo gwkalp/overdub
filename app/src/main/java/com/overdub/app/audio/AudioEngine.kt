@@ -77,7 +77,7 @@ class AudioEngine {
             )
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
                 rec.release(); track.release()
-                throw IllegalStateException("Mikrofon açılamadı")
+                throw IllegalStateException("Couldn't open the microphone")
             }
         }
 

@@ -34,7 +34,7 @@ fun ChannelPanel(
         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF3A3A3E)))
         Spacer(Modifier.height(8.dp))
         if (track == null) {
-            Text("Kanal seç", color = Pal.text2, modifier = Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
+            Text("Select a track", color = Pal.text2, modifier = Modifier.padding(16.dp).align(Alignment.CenterHorizontally))
             return@Column
         }
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 6.dp)) {
@@ -43,7 +43,7 @@ fun ChannelPanel(
             Column {
                 Text(track.name, color = Pal.text, fontWeight = FontWeight.Medium, fontSize = 13.sp,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Kanal ${index + 1} · Ses kaydı", color = Pal.accent, fontSize = 11.sp)
+                Text("Track ${index + 1} · Audio", color = Pal.accent, fontSize = 11.sp)
             }
         }
         Spacer(Modifier.height(8.dp))
@@ -52,8 +52,8 @@ fun ChannelPanel(
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
-            Group("Kanal", Modifier.weight(2f)) {
-                Knob("Ses", track.volume, 0f..1.5f, 1f, { "${(it * 100).roundToInt()}%" }, onVolume, Modifier.weight(1f))
+            Group("Channel", Modifier.weight(2f)) {
+                Knob("Volume", track.volume, 0f..1.5f, 1f, { "${(it * 100).roundToInt()}%" }, onVolume, Modifier.weight(1f))
                 Knob("Pan", track.pan, -1f..1f, 0f, ::fmtPan, onPan, Modifier.weight(1f))
             }
             Sep()

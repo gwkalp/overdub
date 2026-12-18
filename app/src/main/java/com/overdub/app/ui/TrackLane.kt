@@ -136,8 +136,8 @@ fun TrackLane(
                         modifier = Modifier.clickable(enabled = editable) { menu = true },
                     )
                     DropdownMenu(menu, { menu = false }, containerColor = Pal.header) {
-                        DropdownMenuItem({ Text("Yeniden adlandır") }, { menu = false; onRename() })
-                        DropdownMenuItem({ Text("Sil", color = Pal.rec) }, { menu = false; onDelete() })
+                        DropdownMenuItem({ Text("Rename…") }, { menu = false; onRename() })
+                        DropdownMenuItem({ Text("Delete…", color = Pal.rec) }, { menu = false; onDelete() })
                     }
                 }
                 Spacer(Modifier.weight(1f))
@@ -255,7 +255,7 @@ fun RecordingLane(index: Int, recMs: () -> Long, totalMs: Long) {
             Box(Modifier.width(4.dp).fillMaxHeight().background(Pal.rec))
             Text("${index + 1}", color = Pal.text2, fontSize = 11.sp,
                 modifier = Modifier.width(20.dp).align(Alignment.CenterVertically).padding(start = 6.dp))
-            Text("● Kayıt", color = Pal.rec, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            Text("● Recording", color = Pal.rec, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 modifier = Modifier.padding(top = 7.dp))
         }
         Box(Modifier.width(1.dp).fillMaxHeight().background(Pal.divider))

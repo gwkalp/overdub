@@ -96,7 +96,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Do not save here: a load failure must never rewrite project.json without a take.
             _tracks.value = r.tracks
             engine.updateMix(mixOf(r.tracks))
-            if (r.failed.isNotEmpty()) say("Yüklenemedi: ${r.failed.joinToString()} (dosya duruyor, uygulamayı yeniden aç)")
+            if (r.failed.isNotEmpty()) say("Couldn't load: ${r.failed.joinToString()} (file kept, try reopening the app)")
             _selected.value = r.tracks.firstOrNull()?.id
             _mode.value = Mode.Idle
         }
@@ -142,7 +142,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             engine.play(mixOf(_tracks.value), onEndFor(s) { _mode.value = Mode.Idle })
             _mode.value = Mode.Playing
         } catch (e: Exception) {
-            say("Çalma başlatılamadı: ${e.message}")
+            say("Couldn't start playback: ${e.message}")
         }
     }
 
@@ -153,7 +153,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             engine.playAndRecord(mixOf(_tracks.value))
             _mode.value = Mode.Recording
         } catch (e: Exception) {
-            say("Kayıt başlatılamadı: ${e.message}")
+            say("Couldn't start recording: ${e.message}")
         }
     }
 
@@ -168,7 +168,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     try {
                         if (rec != null) saveRecording(rec)
                     } catch (e: Throwable) {
-                        say("Kayıt kaydedilemedi: ${e.message}")
+                        say("Couldn't save the take: ${e.message}")
                     } finally {
                         _mode.value = Mode.Idle
                     }
@@ -180,9 +180,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun saveRecording(rec: ShortArray) {
         val trimmed = trimLatency(rec, settings.activeLatencyMs, SAMPLE_RATE)
-        if (trimmed.size < SAMPLE_RATE / 5) { say("Kayıt çok kısa, eklenmedi"); return }
+        if (trimmed.size < SAMPLE_RATE / 5) { say("Take too short, not added"); return }
         val used = _tracks.value.map { it.name }.toSet()
-        val name = generateSequence(1) { it + 1 }.map { "Kanal $it" }.first { it !in used }
+        val name = generateSequence(1) { it + 1 }.map { "Track $it" }.first { it !in used }
         addTrack(name, PcmData(SAMPLE_RATE, 1, trimmed))
     }
 
@@ -207,10 +207,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val ctx = getApplication<Application>()
                 val pcm = withContext(Dispatchers.IO) { decodeToPcm(ctx, uri) }
-                if (pcm == null) say("Bu dosya açılamadı (en fazla ${MAX_IMPORT_SECONDS / 60} dk)")
-                else addTrack(displayName(ctx, uri) ?: "Dosya", pcm)
+                if (pcm == null) say("Couldn't open this file (max ${MAX_IMPORT_SECONDS / 60} min)")
+                else addTrack(displayName(ctx, uri) ?: "Audio", pcm)
             } catch (e: Throwable) {
-                say("Dosya eklenemedi: ${e.message}")
+                say("Couldn't import: ${e.message}")
             } finally {
                 _mode.value = Mode.Idle
             }
@@ -269,23 +269,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             engine.playAndRecord(listOf(TrackMix(click, 1f, 0f, false, "click")), onEndFor(s) {
                 val rec = engine.stop()
                 val ms = rec?.let { estimateLatencyMs(frames, it, SAMPLE_RATE) }
-                if (ms == null) say("Tık duyulmadı, kulaklık sesini açıp tekrar dene")
+                if (ms == null) say("No clicks heard. Turn the volume up and try again")
                 else {
                     if (settings.btMode) setBtLatency(ms) else setWiredLatency(ms)
-                    say("Gecikme: $ms ms")
+                    say("Latency: $ms ms")
                 }
                 _mode.value = Mode.Idle
             })
         } catch (e: Exception) {
             _mode.value = Mode.Idle
-            say("Kalibrasyon başlatılamadı: ${e.message}")
+            say("Couldn't start calibration: ${e.message}")
         }
     }
 
     fun export() {
         if (_mode.value != Mode.Idle) return
         val mix = mixOf(_tracks.value).filter { !it.muted }
-        if (mix.isEmpty()) { say("Dışa aktarılacak kanal yok"); return }
+        if (mix.isEmpty()) { say("Nothing to export"); return }
         _mode.value = Mode.Exporting(0f)
         viewModelScope.launch {
             try {
@@ -296,7 +296,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 exportM4a(mix, out) { p -> _mode.value = Mode.Exporting(p) }
                 _shareFile.send(out)
             } catch (e: Throwable) {
-                say("Dışa aktarma başarısız: ${e.message}")
+                say("Export failed: ${e.message}")
             } finally {
                 _mode.value = Mode.Idle
             }

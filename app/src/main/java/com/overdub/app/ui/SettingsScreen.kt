@@ -29,9 +29,9 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Pal.subBar, titleContentColor = Pal.text, navigationIconContentColor = Pal.text),
-                title = { Text("Gecikme ayarları") },
+                title = { Text("Latency Settings") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
                 },
             )
         },
@@ -41,22 +41,22 @@ fun SettingsScreen(
         Column(Modifier.padding(pad).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(
                 color = Pal.text2,
-                text = "Üstüne kayıt alırken yeni kayıt bu kadar geri kaydırılır. " +
-                    "BT kulaklık düğmesi açıksa BT değeri, kapalıysa kablolu değeri kullanılır.",
+                text = "When you overdub, each new take is shifted earlier by this amount. " +
+                    "With BT on, the Bluetooth value is used; otherwise the wired value.",
             )
-            LatencySlider("BT kulaklık", btLatency, onBtLatency)
-            LatencySlider("Kablolu / hoparlör", wiredLatency, onWiredLatency)
+            LatencySlider("Bluetooth headphones", btLatency, onBtLatency)
+            LatencySlider("Wired / speaker", wiredLatency, onWiredLatency)
             HorizontalDivider()
-            Text("Otomatik kalibrasyon (${if (btMode) "BT" else "kablolu"} değerine yazılır)",
+            Text("Auto calibration (saves to the ${if (btMode) "Bluetooth" else "wired"} value)",
                 style = MaterialTheme.typography.titleSmall)
             Text(
                 color = Pal.text2,
-                text = "Kulaklığın bir tekini telefonun mikrofonuna yaklaştır, sesi aç ve Kalibre et'e bas. " +
-                    "Birkaç tık sesi çalınacak, yaklaşık 5 saniye sürer.",
+                text = "Hold one earbud against the phone's microphone, turn the volume up and tap Calibrate. " +
+                    "A few clicks will play; it takes about 5 seconds.",
             )
             Button(onClick = onCalibrate, enabled = mode == Mode.Idle,
                 colors = ButtonDefaults.buttonColors(containerColor = Pal.regionColors[1])) {
-                Text(if (mode == Mode.Calibrating) "Ölçülüyor…" else "Kalibre et")
+                Text(if (mode == Mode.Calibrating) "Measuring…" else "Calibrate")
             }
         }
     }

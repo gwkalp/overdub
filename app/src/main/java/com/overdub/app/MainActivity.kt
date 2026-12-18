@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             putExtra(Intent.EXTRA_STREAM, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        startActivity(Intent.createChooser(send, "Paylaş"))
+        startActivity(Intent.createChooser(send, "Share"))
     }
 
     @Composable
@@ -72,7 +72,7 @@ class MainActivity : ComponentActivity() {
 
         val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
             if (ok) pendingAfterPermission?.invoke()
-            else vm.notify("Kayıt için mikrofon izni gerekli")
+            else vm.notify("Microphone permission is needed to record")
             pendingAfterPermission = null
         }
         val withMic: (() -> Unit) -> Unit = { action ->

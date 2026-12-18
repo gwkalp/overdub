@@ -61,6 +61,9 @@ fun MainScreen(
             Toolbar(
                 mode, positionMs, level, tracks.isNotEmpty(), btMode,
                 onPlay, onStop, onRecord, onBtMode, onImport, onShare, onSettings,
+                hasSelection = selected != null,
+                onRenameSelected = { renaming = selected },
+                onDeleteSelected = { deleting = selected },
             )
         },
         bottomBar = {
@@ -76,7 +79,7 @@ fun MainScreen(
         Box(Modifier.padding(pad).fillMaxSize().background(Pal.bg)) {
             if (tracks.isEmpty() && !recording && mode != Mode.Busy) {
                 Text(
-                    "Henüz kanal yok.\n● ile kayda başla ya da ＋ ile telefondan ses ekle.",
+                    "No tracks yet.\nTap ● to record, or File › Import Audio to add a song.",
                     color = Pal.text2, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
@@ -126,20 +129,20 @@ fun MainScreen(
         AlertDialog(
             onDismissRequest = { renaming = null },
             containerColor = Pal.header,
-            title = { Text("Yeniden adlandır") },
+            title = { Text("Rename Track") },
             text = { OutlinedTextField(name, { name = it }, singleLine = true) },
-            confirmButton = { TextButton({ onRename(t.id, name); renaming = null }) { Text("Kaydet") } },
-            dismissButton = { TextButton({ renaming = null }) { Text("Vazgeç") } },
+            confirmButton = { TextButton({ onRename(t.id, name); renaming = null }) { Text("Save") } },
+            dismissButton = { TextButton({ renaming = null }) { Text("Cancel") } },
         )
     }
     deleting?.let { t ->
         AlertDialog(
             onDismissRequest = { deleting = null },
             containerColor = Pal.header,
-            title = { Text("Kanal silinsin mi?") },
-            text = { Text("\"${t.name}\" kalıcı olarak silinecek.") },
-            confirmButton = { TextButton({ onDelete(t.id); deleting = null }) { Text("Sil", color = Pal.rec) } },
-            dismissButton = { TextButton({ deleting = null }) { Text("Vazgeç") } },
+            title = { Text("Delete track?") },
+            text = { Text("\"${t.name}\" will be deleted permanently.") },
+            confirmButton = { TextButton({ onDelete(t.id); deleting = null }) { Text("Delete", color = Pal.rec) } },
+            dismissButton = { TextButton({ deleting = null }) { Text("Cancel") } },
         )
     }
 }
