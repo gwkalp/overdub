@@ -68,8 +68,7 @@ fun Toolbar(
         ) {
             // Transport sits on its own darker pill, as in Logic's control bar
             Row(
-                Modifier.clip(RoundedCornerShape(9.dp)).background(Pal.ctrlPill)
-                    .border(1.dp, Pal.ctrlPillEdge, RoundedCornerShape(9.dp)).padding(3.dp),
+                Modifier.clip(RoundedCornerShape(9.dp)).background(Pal.ctrlPill).padding(3.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

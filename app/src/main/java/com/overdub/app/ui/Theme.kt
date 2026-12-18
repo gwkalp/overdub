@@ -10,10 +10,9 @@ import androidx.compose.ui.graphics.lerp
 object Pal {
     // Control bar (light metal) and its dark sub-bar
     // Two greys, as in Logic: the bar itself, and the darker pill the transport buttons sit on
-    val ctrlTop = Color(0xFFAEAEB2)
-    val ctrlBottom = Color(0xFFA4A4A8)
-    val ctrlPill = Color(0xFF959599)
-    val ctrlPillEdge = Color(0xFF88888C)
+    val ctrlTop = Color(0xFFA6A4A6)
+    val ctrlBottom = Color(0xFFA6A4A6)
+    val ctrlPill = Color(0xFF9A9D99)
     val ctrlIcon = Color(0xFF3A3A3E)
     val subBar = Color(0xFF2C2C2F)
     // Main area
