@@ -27,7 +27,7 @@ share button.
 
 ## Screenshots
 
-**Transport bar.** Stop, play and record, plus the time display and the File, Track and View menus.
+**Transport bar.** Project switcher, Bluetooth mode, import, share and settings on top; stop, play and record next to the time display.
 
 <p align="center"><img src="docs/images/toolbar.png" alt="Transport bar" width="420"></p>
 
