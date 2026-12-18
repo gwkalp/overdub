@@ -1,4 +1,20 @@
-# Overdub
+<p align="center">
+  <img src="docs/images/logo.png" alt="Overdub logo" width="220">
+</p>
+
+<h1 align="center">Overdub</h1>
+
+<p align="center">
+  A small, no-fuss multitrack recorder for Android.<br>
+  Record, layer takes, mix, and share.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/gwkalp/overdub?label=download" alt="Download"></a>
+  <img src="https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white" alt="Android 8.0+">
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
 A small, no-fuss multitrack recorder for Android. Record a take, then record
 another one on top while the first plays back. Bring in a song from your phone
@@ -8,6 +24,20 @@ WhatsApp (or anywhere else) as a compact M4A.
 It is built for musicians who want to sketch an idea quickly, not for a full
 DAW workflow: no metronome, no editing, no plugins. Just takes, a mixer and a
 share button.
+
+## Screenshots
+
+**Transport bar.** Stop, play and record, plus the time display and the File, Track and View menus.
+
+<p align="center"><img src="docs/images/toolbar.png" alt="Transport bar" width="420"></p>
+
+**Tracks.** Each take is a coloured region with its waveform. Every track has mute, solo, pan and volume in its header.
+
+<p align="center"><img src="docs/images/tracks.png" alt="Tracks" width="420"></p>
+
+**Channel editor.** Tap a track to set its volume, pan, 3-band EQ and reverb.
+
+<p align="center"><img src="docs/images/channel-editor.png" alt="Channel editor" width="420"></p>
 
 ## Features
 
@@ -89,3 +119,7 @@ app/src/main/java/com/overdub/app/
 ├── data/    tracks, projects, settings
 └── ui/      toolbar, track lanes, channel editor, settings screen
 ```
+
+## License
+
+[MIT](LICENSE)
