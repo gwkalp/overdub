@@ -1,5 +1,7 @@
 package com.overdub.app.audio
 
+import kotlin.math.abs
+
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -99,14 +101,23 @@ class Mixer(private val sr: Int) {
             }
             for (i in 0 until frames * 2) out[i] += tmp[i]
             if (t.reverb > 0f) {
-                val g = t.reverb * 0.5f
+                val g = t.reverb * 0.2f
                 for (i in 0 until frames) bus[i] += (tmp[2 * i] + tmp[2 * i + 1]) * g
             }
         }
         reverb.process(bus, out, frames)
         for (i in 0 until frames * 2) {
             val v = out[i]
-            out[i] = if (v.isNaN()) 0f else v.coerceIn(-1f, 1f)
+            out[i] = if (v.isNaN()) 0f else softClip(v)
         }
     }
+}
+
+/** Linear up to ±0.5, then a smooth knee that approaches but never reaches ±1. */
+fun softClip(x: Float): Float {
+    val a = abs(x)
+    if (a <= 0.5f) return x
+    val d = (a - 0.5f) / 0.5f
+    val y = 0.5f + 0.5f * d / (1f + d)
+    return if (x < 0f) -y else y
 }

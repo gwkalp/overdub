@@ -1,5 +1,7 @@
 package com.overdub.app.data
 
+import com.overdub.app.audio.PcmData
+
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -32,9 +34,34 @@ class ProjectStore(private val dir: File) {
     fun save(tracks: List<Track>) {
         dir.mkdirs()
         val tmp = File(dir, "project.json.tmp")
-        tmp.writeText(json.encodeToString(tracks))
-        tmp.renameTo(file)
+        synchronized(this) {
+            tmp.writeText(json.encodeToString(tracks))
+            if (!tmp.renameTo(file)) throw java.io.IOException("project.json yazılamadı")
+        }
     }
 
     fun trackFile(t: Track): File = File(File(dir, "tracks"), t.fileName)
+}
+
+class LoadResult(val tracks: List<Track>, val pcm: Map<String, PcmData>, val failed: List<String>)
+
+/**
+ * Loads audio for each track. [read] returns null when the file is gone: that track is dropped.
+ * Any other failure (OOM, corrupt file, IO) keeps the track in the project, without audio,
+ * and reports its name, so a transient error never deletes a take.
+ */
+fun loadTracks(tracks: List<Track>, read: (Track) -> PcmData?): LoadResult {
+    val kept = ArrayList<Track>()
+    val pcm = HashMap<String, PcmData>()
+    val failed = ArrayList<String>()
+    for (t in tracks) {
+        try {
+            val p = read(t) ?: continue
+            pcm[t.id] = p
+        } catch (e: Throwable) {
+            failed += t.name
+        }
+        kept += t
+    }
+    return LoadResult(kept, pcm, failed)
 }

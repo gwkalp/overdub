@@ -20,7 +20,7 @@ fun MainScreen(
     durationsMs: Map<String, Long>,
     selectedId: String?,
     mode: Mode,
-    positionMs: Long,
+    positionMs: () -> Long,
     btMode: Boolean,
     snackbar: SnackbarHostState,
     onPlay: () -> Unit,
@@ -42,7 +42,11 @@ fun MainScreen(
     val recording = mode == Mode.Recording
     val longest = durationsMs.values.maxOrNull() ?: 0L
     // Timeline length: longest take, grown to follow an ongoing recording, with 10% headroom.
-    val totalMs = (maxOf(longest, if (recording) positionMs else 0L) * 11 / 10).coerceAtLeast(5_000L)
+    // Recording growth is quantized to 5 s steps so the screen does not recompose every audio block.
+    val recCeil by remember(recording) {
+        derivedStateOf { if (recording) (positionMs() / 5_000 + 1) * 5_000 else 0L }
+    }
+    val totalMs = (maxOf(longest, recCeil) * 11 / 10).coerceAtLeast(5_000L)
     val showHead = mode == Mode.Playing || recording
     val selected = tracks.firstOrNull { it.id == selectedId }
     var renaming by remember { mutableStateOf<Track?>(null) }
@@ -82,7 +86,7 @@ fun MainScreen(
                             peaks = peaks[t.id],
                             trackMs = durationsMs[t.id] ?: 0L,
                             totalMs = totalMs,
-                            playheadMs = if (showHead) positionMs else null,
+                            playhead = if (showHead) positionMs else null,
                             selected = t.id == selectedId,
                             editable = mode == Mode.Idle,
                             onSelect = { onSelect(t.id) },

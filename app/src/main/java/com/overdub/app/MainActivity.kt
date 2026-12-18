@@ -29,6 +29,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStop() {
+        super.onStop()
+        vm.flushSave()
+    }
+
     private fun share(file: File) {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val send = Intent(Intent.ACTION_SEND).apply {
@@ -46,7 +51,8 @@ class MainActivity : ComponentActivity() {
         val durations by vm.durationsMs.collectAsStateWithLifecycle()
         val selected by vm.selected.collectAsStateWithLifecycle()
         val mode by vm.mode.collectAsStateWithLifecycle()
-        val pos by vm.positionMs.collectAsStateWithLifecycle()
+        val posState = vm.positionMs.collectAsStateWithLifecycle()
+        val pos: () -> Long = remember { { posState.value } }
         val bt by vm.btMode.collectAsStateWithLifecycle()
         val btLat by vm.btLatency.collectAsStateWithLifecycle()
         val wiredLat by vm.wiredLatency.collectAsStateWithLifecycle()

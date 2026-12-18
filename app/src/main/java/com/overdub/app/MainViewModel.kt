@@ -22,7 +22,10 @@ import com.overdub.app.audio.writeWav
 import com.overdub.app.data.ProjectStore
 import com.overdub.app.data.Settings
 import com.overdub.app.data.Track
+import com.overdub.app.data.loadTracks
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -73,32 +76,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _shareFile = Channel<File>(Channel.BUFFERED)
     val shareFile = _shareFile.receiveAsFlow()
 
+    /** Saves outlive the ViewModel so a pending write is never cancelled by onCleared. */
+    private val saveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     init {
         viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) {
-                store.load().filter { t ->
-                    runCatching {
-                        val p = readWav(store.trackFile(t))
-                        pcmCache[t.id] = p
-                        _peaks.value = _peaks.value + (t.id to computePeaks(p))
-                        _durations.value = _durations.value + (t.id to p.frames * 1000L / p.sampleRate)
-                    }.isSuccess
+            val r = withContext(Dispatchers.IO) {
+                loadTracks(store.load()) { t ->
+                    val f = store.trackFile(t)
+                    if (!f.exists()) null else readWav(f)
+                }.also { r ->
+                    _peaks.value = r.pcm.mapValues { computePeaks(it.value) }
+                    _durations.value = r.pcm.mapValues { it.value.frames * 1000L / it.value.sampleRate }
                 }
             }
-            setTracks(loaded)
-            _selected.value = loaded.firstOrNull()?.id
+            pcmCache.putAll(r.pcm)
+            // Do not save here: a load failure must never rewrite project.json without a take.
+            _tracks.value = r.tracks
+            engine.updateMix(mixOf(r.tracks))
+            if (r.failed.isNotEmpty()) say("Yüklenemedi: ${r.failed.joinToString()} (dosya duruyor, uygulamayı yeniden aç)")
+            _selected.value = r.tracks.firstOrNull()?.id
             _mode.value = Mode.Idle
         }
     }
 
-    private fun setTracks(t: List<Track>) {
+    /** debounce=true for continuous knob moves; structural changes are written at once. */
+    private fun setTracks(t: List<Track>, debounce: Boolean = false) {
         _tracks.value = t
         engine.updateMix(mixOf(t))
         saveJob?.cancel()
-        saveJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(300)
+        saveJob = saveScope.launch {
+            if (debounce) delay(300)
             runCatching { store.save(t) }
         }
+    }
+
+    /** Writes any pending debounced change now (called when the app goes to background). */
+    fun flushSave() {
+        if (saveJob?.isActive != true) return
+        saveJob?.cancel()
+        val t = _tracks.value
+        saveJob = saveScope.launch { runCatching { store.save(t) } }
     }
 
     private fun mixOf(t: List<Track>) = t.mapNotNull { tr ->
@@ -202,16 +220,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }.getOrNull()
 
-    private fun update(id: String, f: (Track) -> Track) =
-        setTracks(_tracks.value.map { if (it.id == id) f(it) else it })
+    private fun update(id: String, debounce: Boolean = true, f: (Track) -> Track) =
+        setTracks(_tracks.value.map { if (it.id == id) f(it) else it }, debounce)
 
     fun select(id: String) { _selected.value = id }
     fun setVolume(id: String, v: Float) = update(id) { it.copy(volume = v) }
     fun setPan(id: String, p: Float) = update(id) { it.copy(pan = p) }
-    fun toggleMute(id: String) = update(id) { it.copy(muted = !it.muted) }
+    fun toggleMute(id: String) = update(id, debounce = false) { it.copy(muted = !it.muted) }
     fun setReverb(id: String, v: Float) = update(id) { it.copy(reverb = v) }
     fun rename(id: String, name: String) {
-        if (name.isNotBlank()) update(id) { it.copy(name = name.trim()) }
+        if (name.isNotBlank()) update(id, debounce = false) { it.copy(name = name.trim()) }
     }
 
     /** band: 0 = low, 1 = mid, 2 = high */
@@ -281,5 +299,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    override fun onCleared() { engine.stop() }
+    override fun onCleared() { flushSave(); engine.stop() }
 }

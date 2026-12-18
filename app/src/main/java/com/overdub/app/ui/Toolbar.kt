@@ -25,7 +25,7 @@ import com.overdub.app.Mode
 @Composable
 fun Toolbar(
     mode: Mode,
-    positionMs: Long,
+    positionMs: () -> Long,
     hasTracks: Boolean,
     btMode: Boolean,
     onPlay: () -> Unit,
@@ -81,7 +81,8 @@ private fun TransportButton(icon: ImageVector, desc: String, enabled: Boolean, a
 }
 
 @Composable
-private fun Lcd(mode: Mode, positionMs: Long, modifier: Modifier) {
+private fun Lcd(mode: Mode, position: () -> Long, modifier: Modifier) {
+    val positionMs = position()
     val shape = RoundedCornerShape(5.dp)
     val s = positionMs / 1000
     val time = "%02d:%02d.%d".format(s / 60, s % 60, (positionMs % 1000) / 100)

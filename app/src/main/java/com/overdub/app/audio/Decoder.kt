@@ -31,7 +31,7 @@ fun decodeToPcm(context: Context, uri: Uri): PcmData? {
         val outCh = { minOf(srcCh, 2) }
         val durUs = if (inFmt.containsKey(MediaFormat.KEY_DURATION)) inFmt.getLong(MediaFormat.KEY_DURATION) else 0L
         if (durUs > MAX_IMPORT_SECONDS * 1_000_000L) return null
-        val maxSamples = MAX_IMPORT_SECONDS.toLong() * rate * 2
+        var maxSamples = MAX_IMPORT_SECONDS.toLong() * rate * 2
         var out = ShortArray(if (durUs > 0) ((durUs * rate / 1_000_000L + rate) * minOf(srcCh, 2)).toInt() else 1 shl 20)
         var stalls = 0
         var n = 0
@@ -60,6 +60,7 @@ fun decodeToPcm(context: Context, uri: Uri): PcmData? {
                 val f = codec.outputFormat
                 srcCh = f.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 rate = f.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                maxSamples = MAX_IMPORT_SECONDS.toLong() * rate * 2
                 val enc = if (f.containsKey(MediaFormat.KEY_PCM_ENCODING))
                     f.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
                 if (enc != AudioFormat.ENCODING_PCM_16BIT && enc != AudioFormat.ENCODING_PCM_FLOAT) return null

@@ -59,9 +59,9 @@ class StatefulMixerTest {
         val m = Mixer(44100)
         for (start in listOf(0, 1024, 2048)) {
             val a = FloatArray(2048); val b = FloatArray(2048)
-            mixInto(a, tracks, start, 1024)
+            mixInto(a, tracks, start, 1024, clamp = false)
             m.render(b, tracks, start, 1024)
-            for (i in a.indices) assertEquals(a[i], b[i], 1e-5f)
+            for (i in a.indices) assertEquals(softClip(a[i]), b[i], 1e-5f)
         }
     }
 
