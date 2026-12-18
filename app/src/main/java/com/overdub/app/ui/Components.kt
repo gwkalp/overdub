@@ -62,11 +62,12 @@ fun IconAction(
     onClick: () -> Unit,
     enabled: Boolean = true,
     on: Boolean = false,
-    tint: Color = Pal.text2,
+    onBar: Boolean = false,
+    tint: Color = if (onBar) Pal.barText2 else Pal.text2,
 ) {
-    val bg by animateColorAsState(if (on) Pal.accent.copy(alpha = 0.16f) else Color.Transparent, Motion.quick(), label = "bg")
+    val bg by animateColorAsState(if (on) Pal.mute else Color.Transparent, Motion.quick(), label = "bg")
     val fg by animateColorAsState(
-        when { !enabled -> Pal.text3.copy(alpha = 0.6f); on -> Pal.accent; else -> tint }, Motion.quick(), label = "fg",
+        when { on -> Color.White; !enabled -> tint.copy(alpha = 0.4f); else -> tint }, Motion.quick(), label = "fg",
     )
     Box(Modifier.size(48.dp).pressable(enabled, onClick = onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.size(38.dp).clip(Radius.small).background(bg), contentAlignment = Alignment.Center) {
@@ -137,11 +138,11 @@ fun ProgressLine(mode: Mode, modifier: Modifier = Modifier) {
             val p by animateFloatAsState(mode.progress, Motion.quick(), label = "export")
             LinearProgressIndicator(
                 progress = { p }, modifier = modifier.fillMaxWidth().height(2.dp),
-                color = Pal.accent, trackColor = Color.Transparent, gapSize = 0.dp, drawStopIndicator = {},
+                color = Pal.mute, trackColor = Color.Transparent, gapSize = 0.dp, drawStopIndicator = {},
             )
         }
         Mode.Busy, Mode.Calibrating -> LinearProgressIndicator(
-            modifier.fillMaxWidth().height(2.dp), color = Pal.accent, trackColor = Color.Transparent, gapSize = 0.dp,
+            modifier.fillMaxWidth().height(2.dp), color = Pal.mute, trackColor = Color.Transparent, gapSize = 0.dp,
         )
         else -> Spacer(modifier.fillMaxWidth().height(2.dp))
     }

@@ -82,7 +82,7 @@ fun Knob(
             val arcSize = Size(r * 2, r * 2)
             val stroke = Stroke(sw, cap = StrokeCap.Round)
             // track
-            drawArc(Pal.control, START, SWEEP, false, tl, arcSize, style = stroke)
+            drawArc(Pal.editorBox, START, SWEEP, false, tl, arcSize, style = stroke)
             // value, from the neutral position
             val a0 = START + SWEEP * origin
             val a1 = START + SWEEP * frac
@@ -99,23 +99,23 @@ fun Knob(
             }
             // body
             val body = r - sw * 1.6f
-            drawCircle(Pal.raised, body, center)
-            drawCircle(Pal.hairline, body, center, style = Stroke(1.dp.toPx()))
+            drawCircle(Pal.knobBody, body, center)
+            drawCircle(Color(0x66000000), body, center, style = Stroke(1.dp.toPx()))
             // indicator
             val rad = (a1 * PI / 180).toFloat()
             val dir = Offset(cos(rad), sin(rad))
             drawLine(
-                if (atRest) Pal.text2 else Pal.text,
+                Pal.text,
                 center + dir * (body * 0.38f), center + dir * (body * 0.86f),
                 strokeWidth = sw * 0.75f, cap = StrokeCap.Round,
             )
-            drawCircle(Pal.control, body * 0.16f, center)
+            drawCircle(Color(0xFF26262A), body * 0.14f, center)
         }
         if (showText) {
             Spacer(Modifier.height(6.dp))
             Text(
                 format(value), style = Type.value, maxLines = 1, textAlign = TextAlign.Center,
-                color = if (abs(value - default) < span * 0.004f) Pal.text2 else Pal.text,
+                color = if (abs(value - default) < span * 0.004f) Pal.text2 else Pal.accent,
             )
         }
     }

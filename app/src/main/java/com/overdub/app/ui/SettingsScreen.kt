@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.overdub.app.Mode
 import kotlin.math.roundToInt
@@ -31,10 +32,10 @@ fun SettingsScreen(
     val calibrating = mode == Mode.Calibrating
     Scaffold(
         topBar = {
-            Column(Modifier.fillMaxWidth().background(Pal.surface).statusBarsPadding()) {
+            Column(Modifier.fillMaxWidth().background(Pal.bar).statusBarsPadding()) {
                 Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, tint = Pal.text)
-                    Text("Latency", style = Type.title, modifier = Modifier.padding(start = 4.dp))
+                    IconAction(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack, onBar = true, tint = Pal.barText)
+                    Text("Latency", style = Type.title, color = Pal.barText, modifier = Modifier.padding(start = 4.dp))
                 }
                 ProgressLine(mode)
             }
@@ -71,11 +72,11 @@ fun SettingsScreen(
                     onClick = onCalibrate, enabled = mode == Mode.Idle, shape = Radius.small,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Pal.accent, contentColor = Pal.onLight,
+                        containerColor = Pal.mute, contentColor = Color.White,
                         disabledContainerColor = Pal.control, disabledContentColor = Pal.text2,
                     ),
                 ) {
-                    Text(if (calibrating) "Measuring…" else "Calibrate", style = Type.trackName, color = if (calibrating) Pal.text2 else Pal.onLight)
+                    Text(if (calibrating) "Measuring…" else "Calibrate", style = Type.trackName, color = if (calibrating) Pal.text2 else Color.White)
                 }
             }
         }
@@ -94,7 +95,7 @@ private fun LatencySlider(label: String, value: Int, active: Boolean, onChange: 
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = 0f..500f,
             colors = SliderDefaults.colors(
-                thumbColor = Pal.text, activeTrackColor = Pal.accent, inactiveTrackColor = Pal.control,
+                thumbColor = Pal.text, activeTrackColor = Pal.mute, inactiveTrackColor = Pal.control,
             ),
         )
     }

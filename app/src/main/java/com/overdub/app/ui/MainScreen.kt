@@ -19,6 +19,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.overdub.app.Mode
@@ -111,7 +113,8 @@ fun MainScreen(
         },
     ) { pad ->
         val empty = tracks.isEmpty() && !recording
-        Crossfade(empty, Modifier.padding(pad).fillMaxSize(), animationSpec = tween(Motion.PANEL, easing = Motion.easing), label = "content") { isEmpty ->
+        Box(Modifier.padding(pad).fillMaxSize()) {
+        Crossfade(empty, Modifier.fillMaxSize(), animationSpec = tween(Motion.PANEL, easing = Motion.easing), label = "content") { isEmpty ->
             if (isEmpty) {
                 if (mode != Mode.Busy) EmptyState(onRecord, onImport, mode == Mode.Idle)
                 else Box(Modifier.fillMaxSize())
@@ -142,6 +145,9 @@ fun MainScreen(
                     }
                 }
             }
+        }
+        // The light control bar casts a soft shadow onto the dark work area
+        Box(Modifier.fillMaxWidth().height(6.dp).background(Brush.verticalGradient(listOf(Pal.barShadow, Color.Transparent))))
         }
     }
 
@@ -186,12 +192,12 @@ private fun EmptyState(onRecord: () -> Unit, onImport: () -> Unit, enabled: Bool
         Spacer(Modifier.height(28.dp))
         Button(
             onClick = onRecord, enabled = enabled, shape = Radius.group,
-            colors = ButtonDefaults.buttonColors(containerColor = Pal.rec, contentColor = Pal.onLight),
+            colors = ButtonDefaults.buttonColors(containerColor = Pal.rec, contentColor = Color.White),
             contentPadding = PaddingValues(horizontal = 28.dp, vertical = 14.dp),
         ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(Pal.onLight))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(Color.White))
             Spacer(Modifier.width(10.dp))
-            Text("Record", style = Type.trackName, color = Pal.onLight)
+            Text("Record", style = Type.trackName, color = Color.White)
         }
         Spacer(Modifier.height(4.dp))
         TextButton(onClick = onImport, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
@@ -211,11 +217,11 @@ private fun NameDialog(title: String, initial: String, key: String, onDismiss: (
             OutlinedTextField(
                 name, { name = it }, singleLine = true, shape = Radius.small,
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Pal.accent, unfocusedBorderColor = Pal.control, cursorColor = Pal.accent,
+                    focusedBorderColor = Pal.mute, unfocusedBorderColor = Pal.control, cursorColor = Pal.mute,
                 ),
             )
         },
-        confirmButton = { TextButton({ onSave(name) }) { Text("Save", color = Pal.accent) } },
+        confirmButton = { TextButton({ onSave(name) }) { Text("Save", color = Pal.mute) } },
         dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Pal.text2) } },
     )
 }

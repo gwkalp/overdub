@@ -70,7 +70,7 @@ private fun DrawScope.playheadLine(ms: Long, totalMs: Long, color: Color) {
 /** Time ruler; shares the top area's surface so the header flows into the timeline. */
 @Composable
 fun Ruler(totalMs: Long, playhead: (() -> Long)?, recording: Boolean = false) {
-    Row(Modifier.fillMaxWidth().height(26.dp).background(Pal.surface)) {
+    Row(Modifier.fillMaxWidth().height(26.dp).background(Pal.ruler)) {
         Spacer(Modifier.width(HEADER_WIDTH))
         Box(Modifier.weight(1f).fillMaxHeight()) {
             val step = tickStepMs(totalMs)
@@ -130,8 +130,8 @@ fun TrackLane(
 ) {
     var menu by remember { mutableStateOf(false) }
     val hue = Pal.track(index)
-    val headerBg by animateColorAsState(if (selected) Pal.raised else Pal.surface, Motion.quick(), label = "hdr")
-    val laneBg by animateColorAsState(if (selected) Pal.surface else Pal.lane, Motion.quick(), label = "lane")
+    val headerBg by animateColorAsState(if (selected) Pal.headerSel else Pal.surface, Motion.quick(), label = "hdr")
+    val laneBg by animateColorAsState(if (selected) Color(0xFF2F2F33) else Pal.lane, Motion.quick(), label = "lane")
     val mark by animateFloatAsState(if (selected) 1f else 0f, Motion.quick(), label = "mark")
     Row(
         Modifier.fillMaxWidth().height(LANE_HEIGHT).padding(bottom = 1.dp)
@@ -164,7 +164,7 @@ fun TrackLane(
                 }
                 Spacer(Modifier.height(4.dp))
                 Row(Modifier.height(40.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ToggleChip("M", "Mute", track.muted, Pal.text2, onMute)
+                    ToggleChip("M", "Mute", track.muted, Pal.mute, onMute)
                     ToggleChip("S", "Solo", track.solo, Pal.solo, onSolo)
                     Spacer(Modifier.weight(1f))
                     Knob("Pan", track.pan, -1f..1f, 0f, ::fmtPan, onPan, Modifier.size(40.dp), size = 28.dp, showText = false)
@@ -190,13 +190,17 @@ fun TrackLane(
 
 @Composable
 private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boolean, muted: Boolean, modifier: Modifier) {
-    val fill by animateFloatAsState(if (selected) 0.16f else 0.09f, Motion.quick(), label = "fill")
-    val edge by animateFloatAsState(if (selected) 0.6f else 0f, Motion.quick(), label = "edge")
-    val tint = if (muted) Pal.text3 else hue
+    // Logic-style filled region: tinted body, brighter name strip, light waveform
+    val body by animateFloatAsState(if (selected) 0.62f else 0.46f, Motion.quick(), label = "body")
+    val edge by animateFloatAsState(if (selected) 0.9f else 0f, Motion.quick(), label = "edge")
+    val tint = if (muted) Color(0xFF6A6A70) else hue
     Box(
         modifier.clip(Radius.region)
-            .drawBehind { drawRect(tint.copy(alpha = if (muted) 0.05f else fill)) }
-            .border(1.dp, tint.copy(alpha = edge), Radius.region),
+            .drawBehind {
+                drawRect(tint.copy(alpha = body))
+                drawRect(tint.copy(alpha = 0.92f), size = Size(size.width, 16.dp.toPx()))
+            }
+            .border(1.dp, Color.White.copy(alpha = edge), Radius.region),
     ) {
         Spacer(
             Modifier.fillMaxSize().padding(top = 18.dp, bottom = 4.dp).drawWithCache {
@@ -204,7 +208,7 @@ private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boole
                 val wave = Path()
                 if (peaks != null && peaks.isNotEmpty()) {
                     val mid = h / 2; val amp = h / 2 * 0.92f
-                    val step = 2.5.dp.toPx()
+                    val step = 2.dp.toPx()
                     var x = step / 2
                     while (x < w) {
                         // max of the peaks under this column, so transients survive downsampling
@@ -217,9 +221,9 @@ private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boole
                         x += step
                     }
                 }
-                val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round)
-                val line = Color.White.copy(alpha = 0.06f)
-                val c = tint.copy(alpha = if (muted) 0.6f else 0.95f)
+                val stroke = Stroke(1.4.dp.toPx(), cap = StrokeCap.Round)
+                val line = Color.White.copy(alpha = 0.12f)
+                val c = Color.White.copy(alpha = if (muted) 0.45f else 0.88f)
                 onDrawBehind {
                     drawLine(line, Offset(0f, h / 2), Offset(w, h / 2), strokeWidth = 1.dp.toPx())
                     drawPath(wave, c, style = stroke)
@@ -227,9 +231,10 @@ private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boole
             },
         )
         Text(
-            name, style = Type.caption.copy(fontSize = 11.sp), color = if (muted) Pal.text3 else Pal.text2,
+            name, style = Type.caption.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
+            color = Color(0xE6101012),
             maxLines = 1, overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 8.dp, top = 3.dp, end = 8.dp),
+            modifier = Modifier.padding(start = 7.dp, top = 1.dp, end = 8.dp),
         )
     }
 }
@@ -238,7 +243,7 @@ private fun Region(name: String, peaks: FloatArray?, hue: Color, selected: Boole
 @Composable
 private fun ToggleChip(label: String, name: String, on: Boolean, onColor: Color, onClick: () -> Unit) {
     val bg by animateColorAsState(if (on) onColor else Pal.control, Motion.quick(), label = "chip")
-    val fg by animateColorAsState(if (on) Pal.onLight else Pal.text2, Motion.quick(), label = "chipfg")
+    val fg by animateColorAsState(if (on) Pal.onLight else Pal.text, Motion.quick(), label = "chipfg")
     Box(
         Modifier.size(40.dp).pressable(role = Role.Switch, onClick = onClick)
             .semantics { contentDescription = name; stateDescription = if (on) "On" else "Off" },
@@ -268,8 +273,8 @@ fun VolumeSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier) {
         val usable = size.width - 2 * r
         val y = (h - bar) / 2
         val x = r + (value / 1.5f).coerceIn(0f, 1f) * usable
-        drawRoundRect(Pal.control, Offset(r, y), Size(usable, bar), CornerRadius(bar / 2))
-        drawRoundRect(Pal.accent.copy(alpha = 0.85f), Offset(r, y), Size(x - r, bar), CornerRadius(bar / 2))
+        drawRoundRect(Pal.editorBox, Offset(r, y), Size(usable, bar), CornerRadius(bar / 2))
+        drawRoundRect(Pal.mute, Offset(r, y), Size(x - r, bar), CornerRadius(bar / 2))
         // unity mark
         val ux = r + usable / 1.5f
         drawLine(Pal.text3, Offset(ux, y - 3.dp.toPx()), Offset(ux, y + bar + 3.dp.toPx()), strokeWidth = 1.dp.toPx())
@@ -281,7 +286,7 @@ fun VolumeSlider(value: Float, onChange: (Float) -> Unit, modifier: Modifier) {
 fun RecordingLane(index: Int, recMs: () -> Long, totalMs: Long) {
     Row(Modifier.fillMaxWidth().height(LANE_HEIGHT).padding(bottom = 1.dp)) {
         Column(
-            Modifier.width(HEADER_WIDTH).fillMaxHeight().background(Pal.raised)
+            Modifier.width(HEADER_WIDTH).fillMaxHeight().background(Pal.headerSel)
                 .padding(start = 14.dp, end = 8.dp, top = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -290,7 +295,7 @@ fun RecordingLane(index: Int, recMs: () -> Long, totalMs: Long) {
                 Text("Recording", style = Type.trackName, color = Pal.rec, maxLines = 1)
             }
             Spacer(Modifier.height(4.dp))
-            Text("Track ${index + 1}", style = Type.caption, color = Pal.text3)
+            Text("Track ${index + 1}", style = Type.caption, color = Pal.text2)
         }
         Canvas(Modifier.weight(1f).fillMaxHeight().background(Pal.lane)) {
             grid(totalMs)
@@ -298,9 +303,9 @@ fun RecordingLane(index: Int, recMs: () -> Long, totalMs: Long) {
             val ms = recMs()
             val w = (ms.toFloat() / totalMs * size.width).coerceIn(2f, size.width)
             val cr = CornerRadius(10.dp.toPx())
-            drawRoundRect(Pal.rec.copy(alpha = 0.12f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr)
+            drawRoundRect(Pal.rec.copy(alpha = 0.35f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr)
             drawRoundRect(
-                Pal.rec.copy(alpha = 0.55f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr,
+                Pal.rec.copy(alpha = 0.9f), Offset(0f, pad), Size(w, size.height - 2 * pad), cr,
                 style = Stroke(1.dp.toPx()),
             )
             playheadLine(ms, totalMs, Pal.rec)

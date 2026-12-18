@@ -60,7 +60,7 @@ fun ChannelPanel(
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.name, style = Type.trackName, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Track ${index + 1}", style = Type.caption, color = Pal.text3)
+                Text("Track ${index + 1} · Audio", style = Type.caption, color = Pal.accent)
             }
             Box {
                 IconAction(Icons.Rounded.MoreHoriz, "Track options", { menu = true }, enabled = editable)
@@ -122,14 +122,14 @@ private fun RowScope.EqKnobs(track: Track, onEq: (Int, Float) -> Unit) {
 private fun Group(title: String, modifier: Modifier, content: @Composable RowScope.() -> Unit) {
     Column(modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
         Text(title, style = Type.caption, color = Pal.text2, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-        Row(Modifier.fillMaxWidth().clip(Radius.group).background(Pal.surface).padding(vertical = 8.dp), content = content)
+        Row(Modifier.fillMaxWidth().clip(Radius.group).background(Pal.editorBox).padding(vertical = 8.dp), content = content)
     }
 }
 
 @Composable
 private fun Segmented(page: Page, eqActive: Boolean, onPage: (Page) -> Unit) {
     Row(
-        Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp).clip(Radius.small).background(Pal.surface).padding(3.dp),
+        Modifier.padding(start = 4.dp, top = 2.dp, bottom = 2.dp).clip(Radius.small).background(Pal.editorBox).padding(3.dp),
     ) {
         for (p in Page.entries) {
             val on = p == page
