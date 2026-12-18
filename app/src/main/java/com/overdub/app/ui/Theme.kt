@@ -5,36 +5,59 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
 object Pal {
+    // Control bar (light metal) and its dark sub-bar
+    val ctrlTop = Color(0xFFB4B4B8)
+    val ctrlBottom = Color(0xFF98989D)
+    val ctrlIcon = Color(0xFF3A3A3E)
+    val subBar = Color(0xFF2C2C2F)
+    // Main area
     val bg = Color(0xFF1E1E20)
-    val lane = Color(0xFF2A2A2D)
-    val header = Color(0xFF3A3A3E)
-    val barTop = Color(0xFF5A5A60)
-    val barBottom = Color(0xFF3C3C41)
-    val lcdBg = Color(0xFF101418)
-    val lcdText = Color(0xFFD8E6F0)
-    val region = Color(0xFF3F7FD9)
-    val regionSel = Color(0xFF5C9BF0)
-    val wave = Color(0xFFCFE2FF)
-    val rec = Color(0xFFD9463F)
-    val mute = Color(0xFFE8C547)
+    val lane = Color(0xFF29292C)
+    val grid = Color(0xFF333337)
+    val ruler = Color(0xFF2F2F33)
+    val header = Color(0xFF3E3E42)
+    val headerSel = Color(0xFF57575C)
+    val divider = Color(0xFF161618)
+    // LCD
+    val lcdBg = Color(0xFF16181C)
+    val lcdText = Color(0xFFDDE6EE)
+    val lcdDim = Color(0xFF4A5058)
+    // Accents
+    val play = Color(0xFF2DBE4E)
+    val rec = Color(0xFFE5413B)
+    val mute = Color(0xFF4EA3F0)   // Logic: active M is blue
+    val solo = Color(0xFFF2C230)   // active S is yellow
+    val accent = Color(0xFFF2C230) // editor yellow
+    val meterGreen = Color(0xFF3FD15A)
     val text = Color(0xFFE6E6E6)
     val text2 = Color(0xFF9A9AA0)
-    val divider = Color(0xFF151517)
-    val metal = Brush.verticalGradient(listOf(barTop, barBottom))
-    val knobBody = Brush.verticalGradient(listOf(Color(0xFF6A6A70), Color(0xFF2E2E33)))
+    // Bottom editor
+    val editor = Color(0xFF232325)
+    val editorBox = Color(0xFF1A1A1C)
+
+    // Region colours cycle per track like Logic's track colours (cyan → blue → indigo → violet)
+    val regionColors = listOf(
+        Color(0xFF2FC7CF), Color(0xFF3196E6), Color(0xFF3F62E4), Color(0xFF6A47DD),
+    )
+    fun region(index: Int) = regionColors[index % regionColors.size]
+    fun regionTitle(c: Color) = lerp(c, Color.White, 0.45f)
+
+    val ctrlBar = Brush.verticalGradient(listOf(ctrlTop, ctrlBottom))
+    val knobBody = Brush.verticalGradient(listOf(Color(0xFF55555B), Color(0xFF2A2A2E)))
 }
 
 @Composable
 fun OverdubTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Pal.region,
+            primary = Pal.regionColors[1],
             onPrimary = Color.White,
-            secondary = Pal.regionSel,
+            secondary = Pal.accent,
             background = Pal.bg,
-            surface = Pal.lane,
+            surface = Pal.header,
             surfaceVariant = Pal.header,
             onBackground = Pal.text,
             onSurface = Pal.text,

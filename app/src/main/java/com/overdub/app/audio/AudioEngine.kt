@@ -16,6 +16,9 @@ import kotlinx.coroutines.flow.StateFlow
 class AudioEngine {
     private val _positionMs = MutableStateFlow(0L)
     val positionMs: StateFlow<Long> = _positionMs
+    private val _level = MutableStateFlow(0f)
+    /** Peak output level of the last block, 0..1, for the toolbar meter. */
+    val level: StateFlow<Float> = _level
 
     @Volatile private var mix: List<TrackMix> = emptyList()
     @Volatile private var running = false
@@ -104,6 +107,9 @@ class AudioEngine {
                     val total = m.maxOfOrNull { it.pcm.frames } ?: 0
                     if (autoEnd && frame >= total) break
                     mixer.render(out, m, frame, BLOCK)
+                    var pk = 0f
+                    for (v in out) { val a = if (v < 0f) -v else v; if (a > pk) pk = a }
+                    _level.value = pk
                     if (track.write(out, 0, out.size, AudioTrack.WRITE_BLOCKING) < 0) break
                     frame += BLOCK
                     _positionMs.value = frame * 1000L / SAMPLE_RATE
@@ -118,7 +124,7 @@ class AudioEngine {
             }
             if (running) {
                 // natural end: playback-only stops itself; a recording waits for the caller's stop()
-                if (!record) running = false
+                if (!record) { running = false; _level.value = 0f }
                 onEnd?.invoke()
             }
         }, "play").apply { priority = Thread.MAX_PRIORITY; start() }
@@ -129,6 +135,7 @@ class AudioEngine {
         running = false
         val self = Thread.currentThread()
         playThread?.takeIf { it != self }?.join(2000)
+        _level.value = 0f
         recThread?.join(2000)
         playThread = null; recThread = null
         val rec = recorder ?: return null

@@ -53,6 +53,8 @@ class MainActivity : ComponentActivity() {
         val mode by vm.mode.collectAsStateWithLifecycle()
         val posState = vm.positionMs.collectAsStateWithLifecycle()
         val pos: () -> Long = remember { { posState.value } }
+        val levelState = vm.level.collectAsStateWithLifecycle()
+        val level: () -> Float = remember { { levelState.value } }
         val bt by vm.btMode.collectAsStateWithLifecycle()
         val btLat by vm.btLatency.collectAsStateWithLifecycle()
         val wiredLat by vm.wiredLatency.collectAsStateWithLifecycle()
@@ -93,7 +95,7 @@ class MainActivity : ComponentActivity() {
         } else {
             MainScreen(
                 tracks = tracks, peaks = peaks, durationsMs = durations, selectedId = selected,
-                mode = mode, positionMs = pos, btMode = bt, snackbar = snackbar,
+                mode = mode, positionMs = pos, level = level, btMode = bt, snackbar = snackbar,
                 onPlay = vm::play,
                 onRecord = { withMic { vm.record() } },
                 onStop = vm::stop,
@@ -101,7 +103,7 @@ class MainActivity : ComponentActivity() {
                 onSettings = { showSettings = true },
                 onImport = { pickFile.launch(arrayOf("audio/*")) },
                 onShare = vm::export,
-                onSelect = vm::select, onMute = vm::toggleMute, onRename = vm::rename, onDelete = vm::delete,
+                onSelect = vm::select, onMute = vm::toggleMute, onSolo = vm::toggleSolo, onRename = vm::rename, onDelete = vm::delete,
                 onVolume = vm::setVolume, onPan = vm::setPan, onEq = vm::setEq, onReverb = vm::setReverb,
             )
         }

@@ -19,6 +19,7 @@ data class Track(
     val eqMid: Float = 0f,
     val eqHigh: Float = 0f,
     val reverb: Float = 0f,
+    val solo: Boolean = false,
 )
 
 class ProjectStore(private val dir: File) {
@@ -64,4 +65,10 @@ fun loadTracks(tracks: List<Track>, read: (Track) -> PcmData?): LoadResult {
         kept += t
     }
     return LoadResult(kept, pcm, failed)
+}
+
+/** Ids that must not be heard: muted tracks, plus every non-solo track while any track is soloed (as in Logic). */
+fun silencedIds(tracks: List<Track>): Set<String> {
+    val anySolo = tracks.any { it.solo }
+    return tracks.filter { it.muted || (anySolo && !it.solo) }.map { it.id }.toSet()
 }

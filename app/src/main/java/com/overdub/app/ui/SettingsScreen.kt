@@ -28,7 +28,7 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Pal.header, titleContentColor = Pal.text, navigationIconContentColor = Pal.text),
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Pal.subBar, titleContentColor = Pal.text, navigationIconContentColor = Pal.text),
                 title = { Text("Gecikme ayarları") },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Geri") }
@@ -55,7 +55,7 @@ fun SettingsScreen(
                     "Birkaç tık sesi çalınacak, yaklaşık 5 saniye sürer.",
             )
             Button(onClick = onCalibrate, enabled = mode == Mode.Idle,
-                colors = ButtonDefaults.buttonColors(containerColor = Pal.region)) {
+                colors = ButtonDefaults.buttonColors(containerColor = Pal.regionColors[1])) {
                 Text(if (mode == Mode.Calibrating) "Ölçülüyor…" else "Kalibre et")
             }
         }
@@ -67,7 +67,7 @@ private fun LatencySlider(label: String, value: Int, onChange: (Int) -> Unit) {
     Column {
         Text("$label: $value ms", color = Pal.text)
         Slider(
-            colors = SliderDefaults.colors(thumbColor = Pal.regionSel, activeTrackColor = Pal.region, inactiveTrackColor = Pal.lane),
+            colors = SliderDefaults.colors(thumbColor = Pal.accent, activeTrackColor = Pal.regionColors[1], inactiveTrackColor = Pal.lane),
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt()) },
             valueRange = 0f..500f,

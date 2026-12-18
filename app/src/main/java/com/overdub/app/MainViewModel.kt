@@ -23,6 +23,7 @@ import com.overdub.app.data.ProjectStore
 import com.overdub.app.data.Settings
 import com.overdub.app.data.Track
 import com.overdub.app.data.loadTracks
+import com.overdub.app.data.silencedIds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -66,6 +67,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _mode = MutableStateFlow<Mode>(Mode.Busy)
     val mode: StateFlow<Mode> = _mode
     val positionMs = engine.positionMs
+    val level = engine.level
 
     val btMode = MutableStateFlow(settings.btMode)
     val btLatency = MutableStateFlow(settings.btLatencyMs)
@@ -119,10 +121,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         saveJob = saveScope.launch { runCatching { store.save(t) } }
     }
 
-    private fun mixOf(t: List<Track>) = t.mapNotNull { tr ->
-        pcmCache[tr.id]?.let {
-            TrackMix(it, tr.volume, tr.pan, tr.muted, tr.id, tr.eqLow, tr.eqMid, tr.eqHigh, tr.reverb)
-        }
+    private fun mixOf(t: List<Track>): List<TrackMix> {
+        val silent = silencedIds(t)
+        return t.mapNotNull { tr -> pcmCache[tr.id]?.let {
+            TrackMix(it, tr.volume, tr.pan, tr.id in silent, tr.id, tr.eqLow, tr.eqMid, tr.eqHigh, tr.reverb)
+        } }
     }
 
     private fun say(msg: String) { _messages.trySend(msg) }
@@ -226,6 +229,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun select(id: String) { _selected.value = id }
     fun setVolume(id: String, v: Float) = update(id) { it.copy(volume = v) }
     fun setPan(id: String, p: Float) = update(id) { it.copy(pan = p) }
+    fun toggleSolo(id: String) = update(id, debounce = false) { it.copy(solo = !it.solo) }
     fun toggleMute(id: String) = update(id, debounce = false) { it.copy(muted = !it.muted) }
     fun setReverb(id: String, v: Float) = update(id) { it.copy(reverb = v) }
     fun rename(id: String, name: String) {

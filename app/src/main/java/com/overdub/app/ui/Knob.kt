@@ -33,6 +33,8 @@ fun Knob(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     enabled: Boolean = true,
+    accent: Color = Pal.accent,
+    showText: Boolean = true,
 ) {
     val cur by rememberUpdatedState(value)
     val change by rememberUpdatedState(onChange)
@@ -40,8 +42,10 @@ fun Knob(
     val span = range.endInclusive - range.start
     val bipolar = range.start < 0f && range.endInclusive > 0f
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = Pal.text2, fontSize = 11.sp)
-        Spacer(Modifier.height(2.dp))
+        if (showText) {
+            Text(label, color = Pal.text2, fontSize = 11.sp)
+            Spacer(Modifier.height(2.dp))
+        }
         Canvas(
             Modifier.size(size)
                 .pointerInput(enabled) {
@@ -64,7 +68,7 @@ fun Knob(
                 style = Stroke(stroke, cap = StrokeCap.Round))
             val startAngle = if (bipolar) 270f else 135f
             val sweep = if (bipolar) (frac - 0.5f) * 270f else frac * 270f
-            drawArc(Pal.regionSel, startAngle, sweep, false, Offset(arcInset, arcInset), arcSize,
+            drawArc(accent, startAngle, sweep, false, Offset(arcInset, arcInset), arcSize,
                 style = Stroke(stroke, cap = StrokeCap.Round))
             val bodyR = r - stroke * 2.2f
             drawCircle(Pal.knobBody, bodyR)
@@ -78,7 +82,9 @@ fun Knob(
                 strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round,
             )
         }
-        Spacer(Modifier.height(2.dp))
-        Text(format(value), color = Pal.text, fontSize = 11.sp)
+        if (showText) {
+            Spacer(Modifier.height(2.dp))
+            Text(format(value), color = accent, fontSize = 11.sp)
+        }
     }
 }

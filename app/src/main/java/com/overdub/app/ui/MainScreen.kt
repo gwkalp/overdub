@@ -3,7 +3,7 @@ package com.overdub.app.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +21,7 @@ fun MainScreen(
     selectedId: String?,
     mode: Mode,
     positionMs: () -> Long,
+    level: () -> Float,
     btMode: Boolean,
     snackbar: SnackbarHostState,
     onPlay: () -> Unit,
@@ -32,6 +33,7 @@ fun MainScreen(
     onShare: () -> Unit,
     onSelect: (String) -> Unit,
     onMute: (String) -> Unit,
+    onSolo: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
     onVolume: (String, Float) -> Unit,
@@ -57,13 +59,13 @@ fun MainScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             Toolbar(
-                mode, positionMs, tracks.isNotEmpty(), btMode,
+                mode, positionMs, level, tracks.isNotEmpty(), btMode,
                 onPlay, onStop, onRecord, onBtMode, onImport, onShare, onSettings,
             )
         },
         bottomBar = {
             ChannelPanel(
-                selected,
+                selected, tracks.indexOfFirst { it.id == selectedId },
                 onVolume = { v -> selected?.let { onVolume(it.id, v) } },
                 onPan = { v -> selected?.let { onPan(it.id, v) } },
                 onEq = { b, v -> selected?.let { onEq(it.id, b, v) } },
@@ -72,16 +74,19 @@ fun MainScreen(
         },
     ) { pad ->
         Box(Modifier.padding(pad).fillMaxSize().background(Pal.bg)) {
-            if (tracks.isEmpty() && !recording) {
+            if (tracks.isEmpty() && !recording && mode != Mode.Busy) {
                 Text(
                     "Henüz kanal yok.\n● ile kayda başla ya da ＋ ile telefondan ses ekle.",
                     color = Pal.text2, textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.Center).padding(24.dp),
                 )
             } else {
+                Column(Modifier.fillMaxSize()) {
+                Ruler(totalMs, if (showHead) positionMs else null)
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(tracks, key = { it.id }) { t ->
+                    itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
                         TrackLane(
+                            index = i,
                             track = t,
                             peaks = peaks[t.id],
                             trackMs = durationsMs[t.id] ?: 0L,
@@ -91,21 +96,25 @@ fun MainScreen(
                             editable = mode == Mode.Idle,
                             onSelect = { onSelect(t.id) },
                             onMute = { onMute(t.id) },
+                            onSolo = { onSolo(t.id) },
+                            onVolume = { onVolume(t.id, it) },
+                            onPan = { onPan(t.id, it) },
                             onRename = { renaming = t },
                             onDelete = { deleting = t },
                         )
                     }
-                    if (recording) item(key = "rec") { RecordingLane(positionMs, totalMs) }
+                    if (recording) item(key = "rec") { RecordingLane(tracks.size, positionMs, totalMs) }
+                }
                 }
             }
             when (mode) {
                 is Mode.Exporting -> LinearProgressIndicator(
                     progress = { mode.progress },
                     modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter),
-                    color = Pal.region, trackColor = Pal.lane,
+                    color = Pal.regionColors[1], trackColor = Pal.lane,
                 )
                 Mode.Busy -> LinearProgressIndicator(
-                    Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Pal.region, trackColor = Pal.lane,
+                    Modifier.fillMaxWidth().align(Alignment.TopCenter), color = Pal.regionColors[1], trackColor = Pal.lane,
                 )
                 else -> {}
             }
